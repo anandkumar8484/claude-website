@@ -1,0 +1,10 @@
+{
+  "name": "ShiftSathi",
+  "short_name": "ShiftSathi",
+  "description": "Part-time shifts near you, paid the same day.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F3F4F8",
+  "theme_color": "#2E2A7A",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

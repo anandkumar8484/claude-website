@@ -1,0 +1,23 @@
+{
+  "name": "shiftsathi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ShiftSathi - part-time shift marketplace for India (workers + employers), built with React, Node, Socket.io and Leaflet.",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c blue,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server",
+    "seed": "npm run seed -w server",
+    "typecheck": "npm run typecheck -w client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

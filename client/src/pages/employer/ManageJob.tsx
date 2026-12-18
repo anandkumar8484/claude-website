@@ -1,0 +1,554 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import clsx from 'clsx';
+import { AlertTriangle, BadgeCheck, CheckCircle2, ChevronLeft, MapPin, MessageCircle, Navigation, Phone, Play, Radar, Siren, Star, UserCheck, UserX, Clock } from 'lucide-react';
+import { api, errMsg } from '../../lib/api';
+import { useAuth } from '../../store/auth';
+import { toast } from '../../store/ui';
+import { emit, useSocketEvent, useWatchJob } from '../../lib/socket';
+import { useNow, fmtKm } from '../../lib/geo';
+import { inr, whenLabel, STATUS_LABEL, STATUS_TONE, timeFmt, relTime, untilLabel } from '../../lib/format';
+import { startCall } from '../../lib/call';
+import { Avatar, Badge, Button, Empty, Modal, PageLoader, RatingInline, ReliabilityMeter, Segmented, StarInput, TierBadge, Toggle } from '../../components/ui';
+import { BaseMap, VenuePin, PersonPin, RouteLine, Rings, Dot, FitBounds } from '../../components/MapView';
+import type { Booking, DispatchState, Job, LatLng, LivePos } from '../../lib/types';
+
+const TEAM = ['confirmed', 'on_the_way', 'arrived', 'checked_in', 'completed', 'no_show'];
+const APPLICANTS = ['applied', 'standby'];
+
+export default function ManageJob() {
+  const { id } = useParams();
+  const [params, setParams] = useSearchParams();
+  const meta = useAuth((s) => s.meta)!;
+  const user = useAuth((s) => s.user)!;
+  const nav = useNavigate();
+  const now = useNow(1000);
+  const [job, setJob] = useState<Job | null>(null);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [dispatch, setDispatch] = useState<DispatchState | null>(null);
+  const [live, setLive] = useState<Record<string, LivePos>>({});
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [rateFor, setRateFor] = useState<Booking | null>(null);
+  const [stars, setStars] = useState(5);
+  const [review, setReview] = useState('');
+  const [cancelJobOpen, setCancelJobOpen] = useState(false);
+  const [dropFor, setDropFor] = useState<Booking | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const watchRef = useRef<number | null>(null);
+  const tab = (params.get('tab') as 'team' | 'applicants' | 'map') || 'team';
+  const setTab = (t: string) => setParams({ tab: t }, { replace: true });
+
+  const load = async () => {
+    try {
+      const r = await api.get<{ job: Job; bookings: Booking[]; dispatch: DispatchState | null }>(`/jobs/${id}`);
+      setJob(r.job);
+      setBookings(r.bookings || []);
+      setDispatch(r.dispatch);
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+  };
+  useEffect(() => {
+    load();
+    return () => stopSharing();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  useWatchJob(id);
+  useSocketEvent<Booking>('booking:update', (b) => {
+    if (b.jobId === id) load();
+  });
+  useSocketEvent<Job>('job:update', (j) => {
+    if (j.id === id) load();
+  });
+  useSocketEvent<DispatchState>('dispatch:update', (d) => {
+    if (d.jobId === id) setDispatch(d);
+  });
+  useSocketEvent<LivePos>('location', (p) => {
+    if (p.role === 'worker' && p.bookingId) setLive((m) => ({ ...m, [p.bookingId!]: p }));
+  });
+
+  if (err) return <p className="rounded-2xl bg-white p-6">{err}</p>;
+  if (!job) return <PageLoader />;
+
+  const act = async (key: string, fn: () => Promise<unknown>, ok?: string) => {
+    setBusy(key);
+    try {
+      await fn();
+      if (ok) toast({ title: ok, tone: 'green' });
+      load();
+    } catch (e) {
+      toast({ title: 'That did not work', body: errMsg(e), tone: 'red' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  function stopSharing() {
+    if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
+    watchRef.current = null;
+    if (id) emit('location:stop', { jobId: id });
+    setSharing(false);
+  }
+  const share = (on: boolean) => {
+    if (!on) return stopSharing();
+    if (!('geolocation' in navigator)) return toast({ title: 'Location is not available on this device', tone: 'red' });
+    setSharing(true);
+    watchRef.current = navigator.geolocation.watchPosition(
+      (p) => emit('location:update', { jobId: id, lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => {
+        // fall back to the venue pin so workers can still see where to come
+        emit('location:update', { jobId: id, ...job.location });
+        toast({ title: 'Sharing the venue location', body: 'Location permission is off, so workers see the venue pin as your position.', tone: 'neutral' });
+      },
+      { enableHighAccuracy: true, maximumAge: 5000 },
+    );
+  };
+
+  const team = bookings.filter((b) => TEAM.includes(b.status));
+  const applicants = bookings.filter((b) => APPLICANTS.includes(b.status));
+  const activeTeam = team.filter((b) => b.status !== 'no_show');
+  const filled = bookings.filter((b) => ['confirmed', 'on_the_way', 'arrived', 'checked_in', 'completed'].includes(b.status)).length;
+  const open = ['open', 'filled'].includes(job.status) && job.endAt > now;
+  const searching = dispatch?.status === 'searching';
+  const showRadar = dispatch && (searching || (dispatch.endedAt && now - dispatch.endedAt < 5 * 60000));
+  const posOf = (b: Booking): LatLng | null => {
+    const l = live[b.id];
+    if (l) return { lat: l.lat, lng: l.lng };
+    return b.lastLocation || null;
+  };
+  const etaOf = (b: Booking) => live[b.id]?.eta ?? b.eta;
+  const travellers = team.filter((b) => ['on_the_way', 'arrived'].includes(b.status));
+
+  return (
+    <div className="space-y-5 pb-8">
+      <button onClick={() => nav('/e')} className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600 hover:text-ink">
+        <ChevronLeft className="h-4 w-4" />
+        Dashboard
+      </button>
+
+      <section className="ticket ticket-stack overflow-hidden" style={{ ['--notch' as string]: '#F3F4F8' }}>
+        <div className="min-w-0 flex-1 p-5 md:p-6">
+          <div className="flex flex-wrap items-center gap-2">
+            {job.status === 'cancelled' && <Badge>Cancelled</Badge>}
+            {job.status === 'completed' && <Badge tone="green">Completed</Badge>}
+            {job.status === 'filled' && <Badge tone="green">All spots filled</Badge>}
+            {job.urgent && open && <Badge tone="red">Urgent</Badge>}
+            {job.boosted && <Badge tone="neel">Featured</Badge>}
+          </div>
+          <h1 className="mt-2 text-2xl font-extrabold leading-tight md:text-3xl">{job.title}</h1>
+          <p className="mt-1 text-slate-600">
+            {whenLabel(job.startAt, job.endAt)}
+            {open && <span className="text-neel-600"> ({untilLabel(job.startAt)})</span>}
+          </p>
+          <p className="mt-1 flex items-start gap-1.5 text-sm text-slate-600">
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
+            {job.address}
+          </p>
+          <div className="mt-4 max-w-md">
+            <div className="mb-1 flex justify-between text-sm">
+              <span>
+                <span className="font-bold">{Math.min(filled, job.slots)}</span> of {job.slots} confirmed, {inr(job.pay)} each
+              </span>
+              {job.standbySlots > 0 && <span className="text-slate-500">{bookings.filter((b) => b.status === 'standby').length}/{job.standbySlots} standby</span>}
+            </div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+              <div className={clsx('h-full rounded-full transition-all', filled >= job.slots ? 'bg-mehendi-500' : 'bg-neel-500')} style={{ width: `${Math.min(100, (filled / job.slots) * 100)}%` }} />
+            </div>
+          </div>
+          {open && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {job.slotsLeft > 0 && !searching && (
+                <Button variant="danger" size="sm" onClick={() => act('urgent', () => api.post(`/jobs/${job.id}/urgent-fill`, { needed: job.slotsLeft }), 'Urgent search started')} loading={busy === 'urgent'}>
+                  <Siren className="h-4 w-4" />
+                  Find {job.slotsLeft} worker{job.slotsLeft > 1 ? 's' : ''} urgently
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={() => setCancelJobOpen(true)}>
+                Cancel shift
+              </Button>
+            </div>
+          )}
+        </div>
+        <div className="ticket-stub flex w-[130px] flex-col items-center justify-center bg-haldi-50 px-3 text-center sm:w-[170px]">
+          <div className="text-xs font-semibold text-slate-600">Check-in code</div>
+          <div className="num mt-1 font-display text-4xl font-extrabold tracking-[0.15em]">{job.checkinCode}</div>
+          <p className="mt-2 text-[11px] leading-tight text-slate-600">Tell it to each worker when they reach. It starts their shift.</p>
+        </div>
+      </section>
+
+      {showRadar && dispatch && <DispatchPanel d={dispatch} job={job} now={now} />}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'team', label: `Team (${activeTeam.length})` },
+            { value: 'applicants', label: `Applicants (${applicants.length})` },
+            { value: 'map', label: `Live map${travellers.length ? ` (${travellers.length})` : ''}` },
+          ]}
+        />
+        {open && (
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            Share my location with the team
+            <Toggle checked={sharing} onChange={share} label="Share my location with the team" />
+          </label>
+        )}
+      </div>
+
+      {tab === 'team' && (
+        <section className="space-y-3">
+          {team.length === 0 && <Empty title="No one confirmed yet" body={applicants.length ? 'Review the applicants and confirm the ones you like.' : 'Nearby workers have been alerted. Applicants appear here within minutes.'} />}
+          {team.map((b) => {
+            const w = b.worker!;
+            const canNoShow = ['confirmed', 'on_the_way'].includes(b.status) && now >= job.startAt + 15 * 60000;
+            return (
+              <article key={b.id} className={clsx('rounded-2xl border bg-white p-4', b.atRisk && ['confirmed', 'on_the_way'].includes(b.status) ? 'border-sindoor-300' : 'border-line')}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Avatar name={w.name} size={44} />
+                  <div className="min-w-[12rem] flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold">{w.name}</span>
+                      <TierBadge tier={w.tier} />
+                      <Badge tone={STATUS_TONE[b.status]}>{STATUS_LABEL[b.status]}</Badge>
+                      {b.isReplacement && <Badge tone="red">Replacement</Badge>}
+                    </div>
+                    <div className="mt-0.5 text-sm text-slate-600">
+                      <WorkerLine b={b} eta={etaOf(b)} />
+                    </div>
+                    {b.atRisk && ['confirmed', 'on_the_way'].includes(b.status) && (
+                      <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-sindoor-600">
+                        <AlertTriangle className="h-4 w-4" />
+                        May be late. Message them, or start an urgent search as backup.
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:pl-14">
+                    {!['completed', 'no_show'].includes(b.status) && (
+                      <>
+                        <Link to={`/chat/${b.id}`} className="grid h-10 w-10 place-items-center rounded-xl border border-line hover:bg-mist" aria-label={`Chat with ${w.name}`}>
+                          <MessageCircle className="h-4 w-4 text-neel-600" />
+                        </Link>
+                        <button onClick={() => startCall({ id: w.id, name: w.name, role: 'worker' }, b.id)} className="grid h-10 w-10 place-items-center rounded-xl border border-line hover:bg-mist" aria-label={`Call ${w.name}`}>
+                          <Phone className="h-4 w-4 text-mehendi-500" />
+                        </button>
+                      </>
+                    )}
+                    {b.status === 'confirmed' && w.isBot && (
+                      <Button size="sm" variant="outline" onClick={() => act(`sim-${b.id}`, () => api.post(`/bookings/${b.id}/simulate`), `${w.name} is on the way`)} loading={busy === `sim-${b.id}`}>
+                        <Play className="h-3.5 w-3.5" />
+                        Simulate travel
+                      </Button>
+                    )}
+                    {['arrived', 'checked_in'].includes(b.status) && (
+                      <Button size="sm" variant="success" onClick={() => act(`done-${b.id}`, () => api.post(`/bookings/${b.id}/complete`), `${inr(job.pay + (b.bonus || 0))} paid to ${w.name}`)} loading={busy === `done-${b.id}`}>
+                        <CheckCircle2 className="h-4 w-4" />
+                        Close and pay
+                      </Button>
+                    )}
+                    {b.status === 'completed' && !b.ratedByEmployer && (
+                      <Button size="sm" variant="haldi" onClick={() => setRateFor(b)}>
+                        <Star className="h-4 w-4" />
+                        Rate
+                      </Button>
+                    )}
+                    {canNoShow && (
+                      <Button size="sm" variant="danger" onClick={() => act(`ns-${b.id}`, () => api.post(`/bookings/${b.id}/no-show`), 'Marked as no-show. Finding a replacement.')} loading={busy === `ns-${b.id}`}>
+                        <UserX className="h-4 w-4" />
+                        No-show
+                      </Button>
+                    )}
+                    {['confirmed'].includes(b.status) && (
+                      <Button size="sm" variant="ghost" onClick={() => setDropFor(b)}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                {b.status === 'completed' && b.ratedByEmployer && <p className="mt-2 text-sm text-slate-600">You rated {b.ratedByEmployer.stars}★. Paid {inr(b.paid)}.</p>}
+              </article>
+            );
+          })}
+        </section>
+      )}
+
+      {tab === 'applicants' && (
+        <section className="space-y-3">
+          {applicants.length === 0 && <Empty title="No pending applicants" body="Matching workers nearby were alerted when you posted. New applications show up here." />}
+          {applicants.map((b) => {
+            const w = b.worker!;
+            return (
+              <article key={b.id} className="rounded-2xl border border-line bg-white p-4">
+                <div className="flex flex-wrap items-start gap-3">
+                  <Avatar name={w.name} size={48} />
+                  <div className="min-w-[12rem] flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold">{w.name}</span>
+                      {w.verified && <BadgeCheck className="h-4 w-4 text-neel-500" aria-label="ID verified" />}
+                      <TierBadge tier={w.tier} />
+                      {b.status === 'standby' && <Badge tone="amber">Standby</Badge>}
+                      <Badge tone={b.score >= 75 ? 'green' : b.score >= 55 ? 'amber' : 'neutral'}>{b.score}% match</Badge>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+                      <RatingInline rating={w.rating} />
+                      <span>{w.completed} shifts</span>
+                      <span>{w.onTimeRate != null ? `${w.onTimeRate}% on time` : 'New worker'}</span>
+                      {b.distanceKm > 0 && <span>{fmtKm(b.distanceKm)} away</span>}
+                      {w.student && <span>Student{w.college ? `, ${w.college}` : ''}</span>}
+                    </div>
+                    <div className="mt-2 max-w-xs">
+                      <ReliabilityMeter value={w.reliability ?? 80} />
+                    </div>
+                    {b.note && <p className="mt-2 rounded-xl bg-mist px-3 py-2 text-sm">“{b.note}”</p>}
+                    {w.reviews?.[0]?.text && (
+                      <p className="mt-2 text-sm text-slate-600">
+                        Last review: “{w.reviews[0].text}” ({w.reviews[0].stars}★, {relTime(w.reviews[0].at)})
+                      </p>
+                    )}
+                  </div>
+                  {open && (
+                    <div className="flex w-full gap-2 sm:w-auto sm:flex-col">
+                      <Button size="sm" variant="success" className="flex-1" onClick={() => act(`acc-${b.id}`, () => api.post(`/bookings/${b.id}/accept`), `${w.name} confirmed. ${inr(job.pay)} held in escrow.`)} loading={busy === `acc-${b.id}`}>
+                        <UserCheck className="h-4 w-4" />
+                        Confirm
+                      </Button>
+                      {b.status !== 'standby' && job.standbySlots > 0 && (
+                        <Button size="sm" variant="outline" className="flex-1" onClick={() => act(`sb-${b.id}`, () => api.post(`/bookings/${b.id}/standby`), `${w.name} is on standby`)} loading={busy === `sb-${b.id}`}>
+                          Standby
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" className="flex-1" onClick={() => act(`rej-${b.id}`, () => api.post(`/bookings/${b.id}/reject`))} loading={busy === `rej-${b.id}`}>
+                        Decline
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      )}
+
+      {tab === 'map' && (
+        <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="h-[60vh] overflow-hidden rounded-3xl border border-line bg-white">
+            <BaseMap center={job.location} zoom={13} scrollWheel>
+              <VenuePin position={job.location} label={user.business?.name} />
+              {travellers.map((b) => {
+                const p = posOf(b);
+                if (!p) return null;
+                return (
+                  <span key={b.id}>
+                    {b.route && b.status === 'on_the_way' && <RouteLine points={b.route.points} dashed color="#6B66B8" />}
+                    <PersonPin position={p} name={b.worker!.name} live={b.status === 'on_the_way'} eta={b.status === 'on_the_way' && etaOf(b) != null ? `${etaOf(b)} min` : b.status === 'arrived' ? 'here' : undefined} />
+                  </span>
+                );
+              })}
+              <FitBounds points={[job.location, ...travellers.map(posOf)]} deps={`${travellers.length}`} maxZoom={15} />
+            </BaseMap>
+          </div>
+          <div className="space-y-3">
+            {travellers.length === 0 && (
+              <Empty
+                icon={<Navigation className="h-7 w-7" />}
+                title="No one is travelling yet"
+                body="Workers appear here as soon as they start their journey. Shifts starting soon show live ETAs."
+              />
+            )}
+            {travellers.map((b) => (
+              <div key={b.id} className="flex items-center gap-3 rounded-2xl border border-line bg-white p-3">
+                <Avatar name={b.worker!.name} size={36} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-semibold">{b.worker!.name}</div>
+                  <div className="text-sm text-slate-600">{b.status === 'arrived' ? 'At the venue, waiting for the code' : `${fmtKm(live[b.id]?.distanceKm ?? b.distanceLeftKm)} away`}</div>
+                </div>
+                {b.status === 'on_the_way' && (
+                  <div className="text-right">
+                    <div className="num font-display text-xl font-bold">{etaOf(b) ?? '…'}</div>
+                    <div className="text-xs text-slate-500">min</div>
+                  </div>
+                )}
+              </div>
+            ))}
+            {team
+              .filter((b) => b.status === 'checked_in')
+              .map((b) => (
+                <div key={b.id} className="flex items-center gap-3 rounded-2xl bg-mehendi-50 p-3 text-sm">
+                  <Clock className="h-4 w-4 text-mehendi-600" />
+                  <span className="flex-1">
+                    <span className="font-semibold">{b.worker!.name}</span> working since {timeFmt(b.checkInAt!)}
+                  </span>
+                </div>
+              ))}
+          </div>
+        </section>
+      )}
+
+      <Modal open={!!rateFor} onClose={() => setRateFor(null)} title={rateFor ? `How did ${rateFor.worker?.name} do?` : ''}>
+        <StarInput value={stars} onChange={setStars} />
+        <textarea className="field mt-3 min-h-[80px]" placeholder="Punctual? Polite with guests? Would you hire again?" value={review} onChange={(e) => setReview(e.target.value)} />
+        <p className="mt-2 text-xs text-slate-500">Ratings decide who gets more work. 4★ and above helps a worker move up a tier.</p>
+        <Button
+          className="mt-4 w-full"
+          loading={busy === 'rate'}
+          onClick={() =>
+            rateFor &&
+            act('rate', async () => {
+              await api.post(`/bookings/${rateFor.id}/rate`, { stars, text: review });
+              setRateFor(null);
+              setReview('');
+            }, 'Rating saved')
+          }
+        >
+          Save rating
+        </Button>
+      </Modal>
+
+      <Modal open={!!dropFor} onClose={() => setDropFor(null)} title={dropFor ? `Remove ${dropFor.worker?.name}?` : ''}>
+        <p className="text-sm text-slate-600">
+          {job.startAt - now < meta.rules.employerCancel.noticeHours * 3600000
+            ? `The shift starts in under ${meta.rules.employerCancel.noticeHours} hours, so ${inr(meta.rules.employerCancel.compensation)} is paid to them as compensation from your wallet. Their wage in escrow is returned to you.`
+            : 'Their wage in escrow is returned to your wallet. Removing workers often lowers your rating with workers.'}
+        </p>
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <Button variant="outline" onClick={() => setDropFor(null)}>
+            Keep them
+          </Button>
+          <Button
+            variant="danger"
+            loading={busy === 'drop'}
+            onClick={() =>
+              dropFor &&
+              act('drop', async () => {
+                await api.post(`/bookings/${dropFor.id}/cancel`, { reason: 'Plans changed' });
+                setDropFor(null);
+              }, 'Worker removed')
+            }
+          >
+            Remove
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal open={cancelJobOpen} onClose={() => setCancelJobOpen(false)} title="Cancel this whole shift?">
+        <p className="text-sm text-slate-600">
+          Everyone is told straight away and escrow is returned to your wallet.{' '}
+          {job.startAt - now < meta.rules.employerCancel.noticeHours * 3600000 && filled > 0
+            ? `Because it starts in under ${meta.rules.employerCancel.noticeHours} hours, each confirmed worker gets ${inr(meta.rules.employerCancel.compensation)} compensation from you.`
+            : ''}
+        </p>
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <Button variant="outline" onClick={() => setCancelJobOpen(false)}>
+            Keep the shift
+          </Button>
+          <Button
+            variant="danger"
+            loading={busy === 'cancel'}
+            onClick={() =>
+              act('cancel', async () => {
+                await api.post(`/jobs/${job.id}/cancel`);
+                setCancelJobOpen(false);
+              }, 'Shift cancelled')
+            }
+          >
+            Cancel shift
+          </Button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+function WorkerLine({ b, eta }: { b: Booking; eta?: number }) {
+  const w = b.worker!;
+  switch (b.status) {
+    case 'on_the_way':
+      return (
+        <span className="font-semibold text-neel-600">
+          On the way, {eta != null ? `${eta} min away` : 'ETA updating'}
+          {b.distanceLeftKm != null ? ` (${fmtKm(b.distanceLeftKm)})` : ''}
+        </span>
+      );
+    case 'arrived':
+      return <span className="font-semibold text-mehendi-600">At the venue. Give them the check-in code.</span>;
+    case 'checked_in':
+      return (
+        <span className="font-semibold text-mehendi-600">
+          Working since {timeFmt(b.checkInAt!)}
+          {b.late ? `, ${b.lateMinutes} min late` : ', on time'}
+        </span>
+      );
+    case 'completed':
+      return <span>Shift completed</span>;
+    case 'no_show':
+      return <span className="text-sindoor-600">Did not show up. Replacement search was started.</span>;
+    default:
+      return (
+        <span>
+          {w.rating.count ? `${w.rating.avg.toFixed(1)}★, ` : ''}
+          {w.reliability}% reliable, {w.completed} shifts{b.distanceKm > 0 ? `, ${fmtKm(b.distanceKm)} away` : ''}
+        </span>
+      );
+  }
+}
+
+function DispatchPanel({ d, job, now }: { d: DispatchState; job: Job; now: number }) {
+  const searching = d.status === 'searching';
+  const ringRadius = d.rings[d.ring] ?? d.radiusKm;
+  return (
+    <section className={clsx('overflow-hidden rounded-3xl border', searching ? 'border-sindoor-200 bg-white' : d.status === 'matched' ? 'border-mehendi-200 bg-white' : 'border-line bg-white')}>
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div className="relative h-72 lg:h-auto lg:min-h-[320px]">
+          <BaseMap center={job.location} zoom={12} scrollWheel={false}>
+            <Rings center={job.location} radiiKm={d.rings} activeIndex={d.ring} />
+            <VenuePin position={job.location} />
+            {d.offers
+              .filter((o) => o.lat != null && o.lng != null)
+              .map((o) => (
+                <Dot key={o.workerId} position={{ lat: o.lat!, lng: o.lng! }} color={o.status === 'accepted' ? '#1F8A5B' : o.status === 'declined' || o.status === 'expired' ? '#9CA3AF' : '#D93B30'} title={`${o.name}, ${o.status}`} />
+              ))}
+            <FitBounds points={[job.location]} deps={`ring-${d.ring}`} maxZoom={ringRadius <= 3 ? 13 : ringRadius <= 6 ? 12 : ringRadius <= 12 ? 11 : 10} />
+          </BaseMap>
+        </div>
+        <div className="p-5">
+          <div className="flex items-center gap-2">
+            <Radar className={clsx('h-5 w-5', searching ? 'animate-spin text-sindoor-500 [animation-duration:3s]' : 'text-mehendi-500')} />
+            <h2 className="text-lg font-bold">{searching ? 'Finding a replacement' : d.status === 'matched' ? 'Replacement found' : d.status === 'failed' ? 'No one available right now' : 'Search stopped'}</h2>
+          </div>
+          <p className="mt-1 text-sm text-slate-600">
+            {searching
+              ? `Round ${d.ring + 1} of ${d.rings.length}: offering this shift to online workers within ${ringRadius} km, with a ${inr(d.bonus)} urgent bonus on top of the pay.`
+              : d.status === 'matched'
+                ? `${d.matched.map((m) => m.name).join(', ')} accepted in ${Math.max(1, Math.round(((d.matched[d.matched.length - 1]?.at || now) - d.startedAt) / 1000))} seconds.`
+                : 'We have added sorry credit to your wallet. You can try again or raise the pay.'}
+          </p>
+          <div className="mt-4 grid grid-cols-4 gap-2 text-center">
+            <MiniStat label="Notified" value={d.notified} />
+            <MiniStat label="Deciding" value={d.pending} />
+            <MiniStat label="Declined" value={d.declined} />
+            <MiniStat label="Found" value={`${d.matched.length}/${d.needed}`} good={d.matched.length > 0} />
+          </div>
+          <ol className="mt-4 max-h-40 space-y-1.5 overflow-y-auto text-sm" aria-live="polite">
+            {[...d.log].reverse().map((l, i) => (
+              <li key={i} className="flex gap-2">
+                <span className="num shrink-0 text-xs text-slate-400">{timeFmt(l.at)}</span>
+                <span>{l.text}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function MiniStat({ label, value, good }: { label: string; value: number | string; good?: boolean }) {
+  return (
+    <div className="rounded-xl bg-mist px-2 py-2">
+      <div className={clsx('num font-display text-xl font-bold', good && 'text-mehendi-600')}>{value}</div>
+      <div className="text-[11px] text-slate-500">{label}</div>
+    </div>
+  );
+}
