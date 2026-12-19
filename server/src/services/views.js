@@ -135,7 +135,7 @@ export function jobView(job, viewer, { origin } = {}) {
       out.etaMin = etaMinutes(from, job.location);
     }
     const mine = db.bookings.find((b) => b.jobId === job.id && b.workerId === viewer.id && !['withdrawn'].includes(b.status));
-    out.myBooking = mine ? { id: mine.id, status: mine.status, bonus: mine.bonus || 0 } : null;
+    out.myBooking = mine ? { id: mine.id, status: mine.status, bonus: mine.bonus || 0, travelMode: mine.travelMode || null } : null;
     const locked = job.earlyAccessUntil > Date.now() && !job.urgent && !isPriorityTier(viewer);
     out.locked = locked;
   }

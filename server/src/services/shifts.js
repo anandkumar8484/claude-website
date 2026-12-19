@@ -10,7 +10,7 @@
 import { db, uid, save, getUser, getJob, bookingsForJob } from '../db.js';
 import { RULES, PLANS } from '../config.js';
 import { HttpError, emitTo, emitJob, emitAdmin, notify, logEvent } from '../core.js';
-import { haversineKm, etaMinutes, roadKm } from '../geo.js';
+import { haversineKm, etaMinutes, roadKm, pickTravelMode } from '../geo.js';
 import { holdEscrow, refundEscrow, releaseEscrow, chargeToPlatform, payFromPlatform, transfer, walletOf } from './wallet.js';
 import { checkRewards } from './rewards.js';
 import { statsOf, isSuspended, isPriorityTier, previewCancel, applyPenalty, rewardShift, addRating, matchScore } from './reliability.js';
@@ -154,7 +154,10 @@ export function confirmBooking(b, job, { bonus = 0, source = 'employer', allowNe
   emitBooking(b);
   emitJobUpdate(job);
   logEvent('confirmed', `${worker.name} confirmed for ${job.title} (${job.city})`, { jobId: job.id });
-  if (worker.isBot) botWorkerOnConfirmed(b);
+  if (worker.isBot) {
+    if (!b.travelMode) b.travelMode = pickTravelMode(roadKm(worker.location || worker.home, job.location));
+    botWorkerOnConfirmed(b);
+  }
   save();
   return b;
 }
@@ -328,7 +331,17 @@ export function cancelJob(job) {
 }
 
 // ---------------------------------------------------------- shift day
-const TRAVEL_MODES = { walk: 'on foot', own: 'on their own bike', biketaxi: 'by bike taxi', auto: 'by auto rickshaw', transit: 'by bus or metro' };
+export const TRAVEL_MODES = { walk: 'on foot', own: 'on their own bike', biketaxi: 'by bike taxi', auto: 'by auto rickshaw', transit: 'by bus or metro' };
+
+// The worker says how they will come before leaving, so the business knows early.
+export function setTravelPlan(b, travelMode) {
+  if (!TRAVEL_MODES[travelMode]) fail(400, 'Pick one of the travel options.');
+  if (b.status !== 'confirmed') fail(409, 'You can change how you travel only before you start the journey.');
+  if (b.travelMode === travelMode) return;
+  b.travelMode = travelMode;
+  emitBooking(b);
+  save();
+}
 
 export function startJourney(b, { travelMode, eta } = {}) {
   if (b.status !== 'confirmed') fail(409, 'You can start the journey only for a confirmed shift.');

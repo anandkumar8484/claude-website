@@ -312,7 +312,7 @@ r.get(
       .filter((b) => ['on_the_way', 'arrived', 'checked_in'].includes(b.status))
       .map((b) => {
         const j = getJob(b.jobId);
-        return { id: b.id, status: b.status, eta: b.eta, jobId: j.id, jobTitle: j.title, startAt: j.startAt, worker: { id: b.workerId, name: getUser(b.workerId)?.name } };
+        return { id: b.id, status: b.status, eta: b.eta, travelMode: b.travelMode, jobId: j.id, jobTitle: j.title, startAt: j.startAt, worker: { id: b.workerId, name: getUser(b.workerId)?.name } };
       });
     const monthStart = new Date();
     monthStart.setDate(1);

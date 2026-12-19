@@ -59,7 +59,7 @@ export default function LiveShift() {
   const watchId = useRef<number | null>(null);
   const simTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastEmit = useRef(0);
-  const [travel, setTravel] = useTravelChoice(b?.jobId);
+  const [travel, setTravel] = useTravelChoice(b?.jobId, b);
 
   const load = async () => {
     try {

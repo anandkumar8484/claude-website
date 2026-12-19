@@ -149,7 +149,7 @@ export interface Job {
   dispatchId?: string;
   distanceKm?: number;
   etaMin?: number;
-  myBooking?: { id: string; status: BookingStatus; bonus: number } | null;
+  myBooking?: { id: string; status: BookingStatus; bonus: number; travelMode?: string | null } | null;
   locked?: boolean;
   employerLive?: (LatLng & { at: number }) | null;
 }

@@ -11,6 +11,7 @@ import {
   cancelByWorker,
   cancelByEmployer,
   startJourney,
+  setTravelPlan,
   markArrived,
   checkIn,
   completeBooking,
@@ -93,6 +94,12 @@ r.post('/bookings/:id/start', auth, ah((req, res) => {
   const { b } = load(req, { as: 'worker' });
   if (Number.isFinite(num(req.body.lat, NaN))) updateWorkerLocation(req.user, null, { lat: num(req.body.lat), lng: num(req.body.lng) });
   startJourney(b, { travelMode: String(req.body.travelMode || ''), eta: num(req.body.eta, NaN) });
+  send(res, b, req.user);
+}));
+
+r.post('/bookings/:id/travel', auth, ah((req, res) => {
+  const { b } = load(req, { as: 'worker' });
+  setTravelPlan(b, String(req.body.travelMode || ''));
   send(res, b, req.user);
 }));
 

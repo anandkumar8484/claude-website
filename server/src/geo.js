@@ -69,3 +69,16 @@ export function pathKm(points) {
   for (let i = 1; i < points.length; i++) km += haversineKm(points[i - 1], points[i]);
   return km;
 }
+
+// door-to-door km/h plus waiting time, matching the options the worker sees (client/src/lib/geo.ts)
+const TRAVEL_SPEED = { walk: 4.5, own: 24, biketaxi: 22, auto: 18, transit: 16 };
+const TRAVEL_WAIT = { walk: 0, own: 0, biketaxi: 4, auto: 6, transit: 12 };
+export const travelMinutes = (mode, roadKmValue) => Math.max(2, Math.round((roadKmValue / (TRAVEL_SPEED[mode] || 18)) * 60) + (TRAVEL_WAIT[mode] || 0));
+
+// How a simulated worker gets there: short trips are often walked, longer ones ridden.
+export function pickTravelMode(km) {
+  const options = km <= 2 ? [['walk', 4], ['own', 3], ['biketaxi', 3]] : [['own', 35], ['biketaxi', 30], ['auto', 15], ['transit', 20]];
+  let x = Math.random() * options.reduce((s, [, w]) => s + w, 0);
+  for (const [mode, w] of options) if ((x -= w) < 0) return mode;
+  return options[0][0];
+}

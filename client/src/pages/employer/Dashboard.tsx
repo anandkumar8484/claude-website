@@ -6,6 +6,7 @@ import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { useSocketEvent } from '../../lib/socket';
+import { TRAVEL_BY } from '../../lib/geo';
 import { inr, pct, timeFmt, dayLabel, untilLabel, STATUS_LABEL } from '../../lib/format';
 import { Badge, Button, Empty, PageLoader, Segmented, Stat } from '../../components/ui';
 import { CategoryIcon } from '../../lib/categories';
@@ -19,7 +20,7 @@ interface Stats {
   hired: number;
   spentThisMonth: number;
   atRisk: number;
-  live: { id: string; status: BookingStatus; eta?: number; jobId: string; jobTitle: string; startAt: number; worker: { id: string; name: string } }[];
+  live: { id: string; status: BookingStatus; eta?: number; travelMode?: string; jobId: string; jobTitle: string; startAt: number; worker: { id: string; name: string } }[];
 }
 
 export default function Dashboard() {
@@ -108,7 +109,7 @@ export default function Dashboard() {
                     <div className="truncate font-semibold">{l.worker.name}</div>
                     <div className="truncate text-sm text-slate-600">{l.jobTitle}</div>
                   </div>
-                  <span className="text-sm font-semibold">{l.status === 'on_the_way' && l.eta != null ? `${l.eta} min away` : STATUS_LABEL[l.status]}</span>
+                  <span className="text-sm font-semibold">{l.status === 'on_the_way' && l.eta != null ? `${l.eta} min away${l.travelMode && TRAVEL_BY[l.travelMode] ? ` ${TRAVEL_BY[l.travelMode]}` : ''}` : STATUS_LABEL[l.status]}</span>
                   <ChevronRight className="h-4 w-4 text-slate-400" />
                 </Link>
               </li>

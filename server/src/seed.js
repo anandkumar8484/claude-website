@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { db, uid, save } from './db.js';
 import { CITIES, CATEGORIES, nearestCity, suggestPay } from './config.js';
-import { randomNear } from './geo.js';
+import { randomNear, roadKm, pickTravelMode } from './geo.js';
 import { statsOf } from './services/reliability.js';
 
 const FIRST = ['Rahul', 'Aman', 'Priya', 'Sneha', 'Rohit', 'Vikas', 'Anjali', 'Pooja', 'Arjun', 'Karan', 'Neha', 'Ritika', 'Sahil', 'Deepak', 'Suresh', 'Imran', 'Faizan', 'Ayesha', 'Sana', 'Manish', 'Ravi', 'Kavya', 'Divya', 'Harsh', 'Nikhil', 'Tanvi', 'Meera', 'Yash', 'Abhishek', 'Shubham', 'Gaurav', 'Ankit', 'Simran', 'Jaspreet', 'Lakshmi', 'Arun', 'Karthik', 'Vignesh', 'Swati', 'Rakesh', 'Sourav', 'Ritu', 'Akash', 'Mohit', 'Aditya', 'Zoya', 'Farhan', 'Prakash', 'Bhavna', 'Nitin', 'Pankaj', 'Sakshi', 'Varun', 'Kunal', 'Asif', 'Deepika', 'Rohan', 'Tarun', 'Monika', 'Sunil'];
@@ -246,6 +246,7 @@ function seedBooking(job, worker, status, extra = {}) {
   if (['confirmed'].includes(status)) {
     b.escrow = job.pay;
     b.confirmedAt = b.createdAt + 600000;
+    if (worker.isBot) b.travelMode = pickTravelMode(roadKm(worker.location || worker.home, job.location));
     employer.wallet.balance -= job.pay;
     employer.wallet.escrow += job.pay;
   }

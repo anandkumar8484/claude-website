@@ -9,6 +9,7 @@ import { emit, useSocketEvent, useWatchJob } from '../../lib/socket';
 import { useNow, fmtKm, TRAVEL_BY } from '../../lib/geo';
 import { inr, whenLabel, STATUS_LABEL, STATUS_TONE, timeFmt, relTime, untilLabel } from '../../lib/format';
 import { startCall } from '../../lib/call';
+import { TravelTag, travelStage } from '../../components/TravelTag';
 import { Avatar, Badge, Button, Empty, Modal, PageLoader, RatingInline, ReliabilityMeter, Segmented, StarInput, TierBadge, Toggle } from '../../components/ui';
 import { BaseMap, VenuePin, PersonPin, RouteLine, Rings, Dot, FitBounds } from '../../components/MapView';
 import type { Booking, DispatchState, Job, LatLng, LivePos } from '../../lib/types';
@@ -231,6 +232,11 @@ export default function ManageJob() {
                     <div className="mt-0.5 text-sm text-slate-600">
                       <WorkerLine b={b} eta={etaOf(b)} />
                     </div>
+                    {travelStage(b.status) && b.travelMode && (
+                      <div className="mt-1.5">
+                        <TravelTag mode={b.travelMode} stage={travelStage(b.status)!} />
+                      </div>
+                    )}
                     {b.atRisk && ['confirmed', 'on_the_way'].includes(b.status) && (
                       <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-sindoor-600">
                         <AlertTriangle className="h-4 w-4" />
@@ -355,7 +361,7 @@ export default function ManageJob() {
                 return (
                   <span key={b.id}>
                     {b.route && b.status === 'on_the_way' && <RouteLine points={b.route.points} dashed color="#6B66B8" />}
-                    <PersonPin position={p} name={b.worker!.name} live={b.status === 'on_the_way'} eta={b.status === 'on_the_way' && etaOf(b) != null ? `${etaOf(b)} min` : b.status === 'arrived' ? 'here' : undefined} />
+                    <PersonPin position={p} name={b.worker!.name} live={b.status === 'on_the_way'} eta={b.status === 'on_the_way' && etaOf(b) != null ? `${etaOf(b)} min${b.travelMode && TRAVEL_BY[b.travelMode] ? ` ${TRAVEL_BY[b.travelMode]}` : ''}` : b.status === 'arrived' ? 'here' : undefined} />
                   </span>
                 );
               })}
@@ -376,6 +382,11 @@ export default function ManageJob() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold">{b.worker!.name}</div>
                   <div className="text-sm text-slate-600">{b.status === 'arrived' ? 'At the venue, waiting for the code' : `${fmtKm(live[b.id]?.distanceKm ?? b.distanceLeftKm)} away`}</div>
+                  {b.travelMode && (
+                    <div className="mt-1.5">
+                      <TravelTag mode={b.travelMode} stage={b.status === 'arrived' ? 'arrived' : 'travelling'} />
+                    </div>
+                  )}
                 </div>
                 {b.status === 'on_the_way' && (
                   <div className="text-right">
@@ -480,7 +491,7 @@ function WorkerLine({ b, eta }: { b: Booking; eta?: number }) {
     case 'on_the_way':
       return (
         <span className="font-semibold text-neel-600">
-          On the way{b.travelMode && TRAVEL_BY[b.travelMode] ? ` ${TRAVEL_BY[b.travelMode]}` : ''}, {eta != null ? `${eta} min away` : 'ETA updating'}
+          On the way, {eta != null ? `${eta} min away` : 'ETA updating'}
           {b.distanceLeftKm != null ? ` (${fmtKm(b.distanceLeftKm)})` : ''}
         </span>
       );

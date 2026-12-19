@@ -1,10 +1,9 @@
 import clsx from 'clsx';
-import { AlertTriangle, Bike, Bus, Car, CheckCircle2, ExternalLink, Footprints, Navigation, Zap } from 'lucide-react';
-import { travelOptions, recommendTravel, gmapsDir, useTravelChoice, TRAVEL_PHRASE, TRAVEL_MAPS_MODE } from '../lib/geo';
+import { AlertTriangle, CheckCircle2, ExternalLink, Navigation, Zap } from 'lucide-react';
+import { travelOptions, recommendTravel, gmapsDir, useTravelChoice, TRAVEL_PHRASE, TRAVEL_MAPS_MODE, type TravelBooking } from '../lib/geo';
 import { timeFmt } from '../lib/format';
+import { TRAVEL_ICONS } from './TravelTag';
 import type { LatLng } from '../lib/types';
-
-const ICONS: Record<string, typeof Bike> = { walk: Footprints, own: Navigation, biketaxi: Bike, auto: Car, transit: Bus };
 
 interface Props {
   distanceKm: number;
@@ -17,12 +16,14 @@ interface Props {
   /** Controlled use, when the page also needs the pick (live shift screen) */
   value?: string | null;
   onChange?: (id: string) => void;
+  /** The worker's booking for this shift; once confirmed, the pick is shared with the business */
+  booking?: TravelBooking;
 }
 
 // "How will you get there?" Every option can be picked. The suggested one is
 // the cheapest that still gets the worker there 15 minutes early.
-export function TravelPlanner({ distanceKm, startAt, from, to, compact, jobId, value, onChange }: Props) {
-  const [stored, setStored] = useTravelChoice(value === undefined ? jobId : undefined);
+export function TravelPlanner({ distanceKm, startAt, from, to, compact, jobId, value, onChange, booking }: Props) {
+  const [stored, setStored] = useTravelChoice(value === undefined ? jobId : undefined, value === undefined ? booking : undefined);
   const minsLeft = Math.round((startAt - Date.now()) / 60000);
   const opts = travelOptions(distanceKm);
   const suggested = recommendTravel(opts, minsLeft);
@@ -61,7 +62,7 @@ export function TravelPlanner({ distanceKm, startAt, from, to, compact, jobId, v
       </p>
       <div role="radiogroup" aria-labelledby="travel-pick" className={clsx('grid gap-2', !compact && 'xl:grid-cols-2')}>
         {opts.map((o) => {
-          const Icon = ICONS[o.id] || Navigation;
+          const Icon = TRAVEL_ICONS[o.id] || Navigation;
           const on = chosen?.id === o.id;
           const isSuggested = suggested?.id === o.id;
           return (

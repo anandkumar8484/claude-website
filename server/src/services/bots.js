@@ -5,7 +5,7 @@
 import { db, getUser, getJob, save } from '../db.js';
 import { nearestCity } from '../config.js';
 import { emitTo } from '../core.js';
-import { randomNear, haversineKm, resample } from '../geo.js';
+import { randomNear, haversineKm, resample, pickTravelMode, travelMinutes } from '../geo.js';
 import { fetchRoute } from './routing.js';
 import { acceptOffer, declineOffer } from './dispatch.js';
 import { startJourney, markArrived, checkIn, completeBooking, rateBooking, applyToJob, updateWorkerLocation, confirmBooking, fmtTime } from './shifts.js';
@@ -90,11 +90,14 @@ export function startBotJourney(b, { delayMs = 0, durationSec = 75 } = {}) {
       durationMin: route.durationMin,
       source: route.source,
     };
+    // ride the way this worker said they would come, with an arrival time to match
+    const mode = b.travelMode || pickTravelMode(route.distanceKm);
+    const total = travelMinutes(mode, route.distanceKm);
     try {
       if (b.status === 'confirmed') {
         updateWorkerLocation(bot, null, pts[0]);
-        startJourney(b);
-      }
+        startJourney(b, { travelMode: mode, eta: total });
+      } else if (!b.travelMode) b.travelMode = mode;
     } catch {
       journeys.delete(b.id);
       return;
@@ -108,7 +111,7 @@ export function startBotJourney(b, { delayMs = 0, durationSec = 75 } = {}) {
       }
       const p = pts[Math.min(i, pts.length - 1)];
       const left = 1 - i / (pts.length - 1);
-      updateWorkerLocation(bot, b, p, Math.max(0, Math.round(route.durationMin * left)));
+      updateWorkerLocation(bot, b, p, Math.max(0, Math.round(total * left)));
       i += 1;
       if (i >= pts.length) {
         clearInterval(timer);

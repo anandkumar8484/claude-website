@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { LatLng, RouteInfo } from './types';
+import { api } from './api';
 
 const R = 6371;
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -150,7 +151,8 @@ export const TRAVEL_MAPS_MODE: Record<string, 'driving' | 'transit' | 'walking' 
 // The worker's own pick for a shift, kept on this device so it carries from
 // the shift page to the live shift screen.
 const travelKey = (jobId: string) => `ss.travel.${jobId}`;
-export function useTravelChoice(jobId?: string) {
+export type TravelBooking = { id: string; status: string; travelMode?: string | null } | null | undefined;
+export function useTravelChoice(jobId?: string, booking?: TravelBooking) {
   const read = () => {
     if (!jobId) return null;
     try {
@@ -176,7 +178,16 @@ export function useTravelChoice(jobId?: string) {
     },
     [jobId],
   );
-  return [choice, update] as const;
+  // Once the shift is confirmed, the pick is saved on the booking too, so the
+  // business sees how the worker plans to come before they leave.
+  const bookingId = booking?.id;
+  const confirmed = booking?.status === 'confirmed';
+  const saved = booking?.travelMode || null;
+  useEffect(() => {
+    if (!bookingId || !confirmed || !choice || choice === saved) return;
+    api.post(`/bookings/${bookingId}/travel`, { travelMode: choice }).catch(() => {});
+  }, [bookingId, confirmed, choice, saved]);
+  return [choice ?? saved, update] as const;
 }
 
 export function gmapsDir(from: LatLng | null | undefined, to: LatLng, mode: 'driving' | 'transit' | 'walking' | 'two-wheeler' = 'driving') {
