@@ -113,6 +113,7 @@ const REVENUE_LABELS = {
   penalty: 'Worker cancellation fines',
   payout_fee: 'Instant payout fee',
   bonus: 'Urgent bonuses paid out',
+  reward: 'Worker rewards paid out',
   sorry_credit: 'Sorry credits to employers',
   promo: 'Welcome credits (marketing)',
 };

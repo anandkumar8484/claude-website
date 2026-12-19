@@ -254,6 +254,7 @@ r.post(
   requireRole('employer', 'admin'),
   ah((req, res) => {
     const job = ownJob(req);
+    if (['completed', 'cancelled', 'expired'].includes(job.status)) fail(409, 'This shift is already closed, so there is nothing to cancel.');
     cancelJob(job);
     res.json({ job: jobView(job, req.user) });
   }),

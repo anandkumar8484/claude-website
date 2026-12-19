@@ -6,7 +6,7 @@ import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { emit, useSocketEvent, useWatchJob } from '../../lib/socket';
-import { useNow, fmtKm } from '../../lib/geo';
+import { useNow, fmtKm, TRAVEL_BY } from '../../lib/geo';
 import { inr, whenLabel, STATUS_LABEL, STATUS_TONE, timeFmt, relTime, untilLabel } from '../../lib/format';
 import { startCall } from '../../lib/call';
 import { Avatar, Badge, Button, Empty, Modal, PageLoader, RatingInline, ReliabilityMeter, Segmented, StarInput, TierBadge, Toggle } from '../../components/ui';
@@ -120,6 +120,8 @@ export default function ManageJob() {
   };
   const etaOf = (b: Booking) => live[b.id]?.eta ?? b.eta;
   const travellers = team.filter((b) => ['on_the_way', 'arrived'].includes(b.status));
+  const paidCount = team.filter((b) => b.status === 'completed').length;
+  const paidTotal = team.reduce((s, b) => s + (b.status === 'completed' ? b.paid || 0 : 0), 0);
 
   return (
     <div className="space-y-5 pb-8">
@@ -168,6 +170,17 @@ export default function ManageJob() {
               <Button variant="outline" size="sm" onClick={() => setCancelJobOpen(true)}>
                 Cancel shift
               </Button>
+            </div>
+          )}
+          {job.status === 'completed' && (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-mehendi-500/30 bg-mehendi-50 px-3 py-1.5 text-sm font-semibold text-mehendi-600" role="status">
+                <CheckCircle2 className="h-4 w-4" />
+                Shift closed
+              </span>
+              <span className="text-sm text-slate-600">
+                {paidCount} worker{paidCount === 1 ? '' : 's'} paid {inr(paidTotal)}. Nothing left to cancel.
+              </span>
             </div>
           )}
         </div>
@@ -467,7 +480,7 @@ function WorkerLine({ b, eta }: { b: Booking; eta?: number }) {
     case 'on_the_way':
       return (
         <span className="font-semibold text-neel-600">
-          On the way, {eta != null ? `${eta} min away` : 'ETA updating'}
+          On the way{b.travelMode && TRAVEL_BY[b.travelMode] ? ` ${TRAVEL_BY[b.travelMode]}` : ''}, {eta != null ? `${eta} min away` : 'ETA updating'}
           {b.distanceLeftKm != null ? ` (${fmtKm(b.distanceLeftKm)})` : ''}
         </span>
       );

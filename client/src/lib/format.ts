@@ -97,6 +97,7 @@ export const pct = (n: number) => `${Math.round(n * 100)}%`;
 export const TXN_LABEL: Record<string, string> = {
   earning: 'Shift earnings',
   bonus: 'Urgent fill bonus',
+  reward: 'Reward bonus',
   compensation: 'Late-cancellation compensation',
   withdrawal: 'Withdrawn to UPI',
   penalty: 'Cancellation fine',

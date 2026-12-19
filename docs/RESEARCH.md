@@ -16,7 +16,7 @@ Figures are from public reporting up to 2025. The interactive version, with a un
 | What they do | Why it works | In ShiftSathi |
 | --- | --- | --- |
 | Partners go online and offline | Supply you can count on right now | Workers toggle "Available now" to receive urgent offers |
-| Nearest-first dispatch with a countdown | Fast matches, fair to nearby partners | Urgent search in rings of 3, 6, 12 and 25 km, 25-second offers |
+| Nearest-first dispatch with a countdown | Fast matches, fair to nearby partners | Urgent search in rings of 3, 5, 7 and 10 km, 25-second offers |
 | Surge pricing | Pulls in supply when demand spikes | The urgent bonus rises 15% to 50% each round |
 | Live tracking and ETA | Removes anxiety for the waiting side | Both sides see each other on the map, with ETA and "may be late" warnings |
 | OTP to start a ride | Proves the right person showed up | 4-digit check-in code plus a 400 m geofence |

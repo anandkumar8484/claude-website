@@ -12,6 +12,7 @@ import { newBooking, confirmBooking, cancelByWorker, markNoShow, updateWorkerLoc
 import { startDispatch, dispatchView } from '../services/dispatch.js';
 import { ensureBotsNear, startBotJourney } from '../services/bots.js';
 import { makeJob, makeEmployer, seedNearby, seedAll, TEMPLATES } from '../seed.js';
+import { startDemoActivity } from '../services/activity.js';
 
 const r = Router();
 const fail = (s, m) => {
@@ -79,6 +80,7 @@ r.post(
     resetDb();
     seedAll();
     flush();
+    startDemoActivity(); // a short stream of sample events so the control room shows a working day
     res.json({ ok: true, note: 'Demo data recreated. Everyone needs to sign in again.' });
   }),
 );

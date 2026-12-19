@@ -6,7 +6,7 @@ import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { emit, useSocketEvent, useWatchJob } from '../../lib/socket';
-import { fetchRoute, haversineKm, randomNear, resample, roadKm, useNow, fmtKm, CITY_SPEED } from '../../lib/geo';
+import { fetchRoute, haversineKm, randomNear, resample, roadKm, useNow, fmtKm, CITY_SPEED, travelOptions, recommendTravel, useTravelChoice, TRAVEL_SPEED, TRAVEL_BY } from '../../lib/geo';
 import { inr, timeFmt, dayLabel, clock, untilLabel, STATUS_LABEL } from '../../lib/format';
 import { startCall } from '../../lib/call';
 import { Badge, Button, Modal, PageLoader, StarInput } from '../../components/ui';
@@ -59,6 +59,7 @@ export default function LiveShift() {
   const watchId = useRef<number | null>(null);
   const simTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastEmit = useRef(0);
+  const [travel, setTravel] = useTravelChoice(b?.jobId);
 
   const load = async () => {
     try {
@@ -101,6 +102,12 @@ export default function LiveShift() {
   if (err) return <p className="rounded-2xl bg-white p-6">{err}</p>;
   if (!b || !b.job || !venue) return <PageLoader />;
   const job = b.job;
+  // the worker's own travel pick, or the suggested one if they have not chosen
+  const travelFrom = (p: LatLng) => {
+    const opts = travelOptions(haversineKm(p, venue));
+    return opts.find((o) => o.id === travel) || recommendTravel(opts, Math.round((job.startAt - Date.now()) / 60000));
+  };
+  const modeSpeed = TRAVEL_SPEED[b.travelMode || travel || ''] || CITY_SPEED;
 
   function stopTracking() {
     if (watchId.current != null) navigator.geolocation.clearWatch(watchId.current);
@@ -112,7 +119,7 @@ export default function LiveShift() {
 
   const sendPos = (p: LatLng, etaMin?: number, force = false) => {
     setMyPos(p);
-    const e = etaMin ?? Math.max(0, Math.round((roadKm(p, venue) / CITY_SPEED) * 60));
+    const e = etaMin ?? Math.max(0, Math.round((roadKm(p, venue) / modeSpeed) * 60));
     setEta(e);
     if (force || Date.now() - lastEmit.current > 900) {
       lastEmit.current = Date.now();
@@ -146,7 +153,8 @@ export default function LiveShift() {
         setMyPos(start);
       }
       if (b.status === 'confirmed') {
-        const r = await api.post<{ booking: Booking }>(`/bookings/${b.id}/start`, start || {});
+        const how = start ? travelFrom(start) : null;
+        const r = await api.post<{ booking: Booking }>(`/bookings/${b.id}/start`, { ...(start || {}), travelMode: how?.id, eta: how?.minutes });
         setB(r.booking);
       }
       if (simulate && start) await runSimulation(start);
@@ -164,11 +172,12 @@ export default function LiveShift() {
     const r = await fetchRoute(start, venue);
     setRoute(r);
     const pts = resample(r.points, 50);
+    const total = travelFrom(start)?.minutes ?? r.durationMin;
     let i = 0;
     setMode('sim');
     simTimer.current = setInterval(() => {
       const p = pts[Math.min(i, pts.length - 1)];
-      sendPos(p, Math.round(r.durationMin * (1 - i / (pts.length - 1))), true);
+      sendPos(p, Math.round(total * (1 - i / (pts.length - 1))), true);
       i += 1;
       if (i >= pts.length) {
         if (simTimer.current) clearInterval(simTimer.current);
@@ -342,7 +351,7 @@ export default function LiveShift() {
                 </Button>
               </div>
               <p className="text-xs text-slate-500">Starting the journey shares your live location with {employerName} until you arrive. It stops automatically at the venue.</p>
-              {myPos && <TravelPlanner distanceKm={haversineKm(myPos, venue)} startAt={job.startAt} from={myPos} to={venue} compact />}
+              {myPos && <TravelPlanner distanceKm={haversineKm(myPos, venue)} startAt={job.startAt} from={myPos} to={venue} compact value={travel} onChange={setTravel} />}
             </section>
           )}
 
@@ -350,7 +359,7 @@ export default function LiveShift() {
             <section className="space-y-4 rounded-3xl border border-line bg-white p-5">
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-2xl bg-neel-600 p-4 text-white">
-                  <div className="text-sm text-neel-100">Arriving in</div>
+                  <div className="text-sm text-neel-100">Arriving in{b.travelMode && TRAVEL_BY[b.travelMode] ? ` (${TRAVEL_BY[b.travelMode]})` : ''}</div>
                   <div className="num font-display text-3xl font-extrabold">{displayEta != null ? `${displayEta} min` : '…'}</div>
                 </div>
                 <div className={clsx('rounded-2xl p-4', minsToStart < (displayEta || 0) ? 'bg-sindoor-50 text-sindoor-600' : 'bg-mist')}>

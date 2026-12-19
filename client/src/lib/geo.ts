@@ -122,6 +122,63 @@ export function recommendTravel(opts: TravelOption[], minutesUntilStart: number)
   return ok[0] || [...opts].filter((o) => o.id !== 'own').sort((a, b) => a.minutes - b.minutes)[0];
 }
 
+// How each choice reads in a sentence, and which Google Maps mode fits it
+export const TRAVEL_PHRASE: Record<string, string> = {
+  walk: 'walk',
+  own: 'ride your own bike or scooter',
+  biketaxi: 'book a bike taxi',
+  auto: 'take an auto rickshaw',
+  transit: 'take a bus or metro',
+};
+export const TRAVEL_BY: Record<string, string> = {
+  walk: 'on foot',
+  own: 'by own bike',
+  biketaxi: 'by bike taxi',
+  auto: 'by auto',
+  transit: 'by bus or metro',
+};
+// average door-to-door speed in km/h, used for the live arrival time
+export const TRAVEL_SPEED: Record<string, number> = { walk: 4.5, own: 24, biketaxi: 22, auto: 18, transit: 16 };
+export const TRAVEL_MAPS_MODE: Record<string, 'driving' | 'transit' | 'walking' | 'two-wheeler'> = {
+  walk: 'walking',
+  own: 'two-wheeler',
+  biketaxi: 'two-wheeler',
+  auto: 'driving',
+  transit: 'transit',
+};
+
+// The worker's own pick for a shift, kept on this device so it carries from
+// the shift page to the live shift screen.
+const travelKey = (jobId: string) => `ss.travel.${jobId}`;
+export function useTravelChoice(jobId?: string) {
+  const read = () => {
+    if (!jobId) return null;
+    try {
+      return localStorage.getItem(travelKey(jobId));
+    } catch {
+      return null;
+    }
+  };
+  const [choice, setChoice] = useState<string | null>(read);
+  useEffect(() => {
+    setChoice(read());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobId]);
+  const update = useCallback(
+    (id: string) => {
+      setChoice(id);
+      if (!jobId) return;
+      try {
+        localStorage.setItem(travelKey(jobId), id);
+      } catch {
+        /* private mode: keep it for this visit only */
+      }
+    },
+    [jobId],
+  );
+  return [choice, update] as const;
+}
+
 export function gmapsDir(from: LatLng | null | undefined, to: LatLng, mode: 'driving' | 'transit' | 'walking' | 'two-wheeler' = 'driving') {
   const o = from ? `&origin=${from.lat},${from.lng}` : '';
   return `https://www.google.com/maps/dir/?api=1${o}&destination=${to.lat},${to.lng}&travelmode=${mode}`;

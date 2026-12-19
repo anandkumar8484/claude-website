@@ -36,14 +36,23 @@ interface Overview {
 }
 
 const EVENT_TONE: Record<string, string> = {
-  cancel: 'bg-sindoor-500',
+  worker_cancelled: 'bg-sindoor-500',
+  job_cancelled: 'bg-sindoor-500',
   no_show: 'bg-sindoor-500',
+  dispatch_failed: 'bg-sindoor-500',
   penalty: 'bg-sindoor-500',
-  suspended: 'bg-sindoor-500',
-  dispatch: 'bg-haldi-400',
+  dispatch_started: 'bg-haldi-400',
+  dispatch_standby: 'bg-haldi-400',
   dispatch_matched: 'bg-mehendi-500',
   completed: 'bg-mehendi-500',
-  checkin: 'bg-mehendi-500',
+  checked_in: 'bg-mehendi-500',
+  reward: 'bg-mehendi-500',
+  confirmed: 'bg-neel-500',
+  applied: 'bg-neel-300',
+  job_posted: 'bg-neel-300',
+  payout: 'bg-neel-300',
+  tier_up: 'bg-haldi-400',
+  subscription: 'bg-neel-500',
 };
 
 export default function Admin() {
@@ -158,7 +167,7 @@ export default function Admin() {
           </h2>
           <ol className="flex-1 space-y-2.5 overflow-y-auto px-4 pb-4" aria-live="polite">
             {data.events.map((e) => (
-              <li key={e.id} className="flex gap-2.5 text-sm">
+              <li key={e.id} className={clsx('flex gap-2.5 rounded-lg text-sm', Date.now() - e.at < 5000 && 'animate-pop')}>
                 <span className={clsx('mt-1.5 h-2 w-2 shrink-0 rounded-full', EVENT_TONE[e.type] || 'bg-slate-300')} />
                 <span className="flex-1">{e.text}</span>
                 <span className="shrink-0 text-xs text-slate-400">{relTime(e.at)}</span>

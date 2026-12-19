@@ -92,7 +92,7 @@ r.post('/bookings/:id/cancel', auth, ah((req, res) => {
 r.post('/bookings/:id/start', auth, ah((req, res) => {
   const { b } = load(req, { as: 'worker' });
   if (Number.isFinite(num(req.body.lat, NaN))) updateWorkerLocation(req.user, null, { lat: num(req.body.lat), lng: num(req.body.lng) });
-  startJourney(b);
+  startJourney(b, { travelMode: String(req.body.travelMode || ''), eta: num(req.body.eta, NaN) });
   send(res, b, req.user);
 }));
 

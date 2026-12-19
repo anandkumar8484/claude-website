@@ -36,7 +36,7 @@ applied ──► confirmed ──► on_the_way ──► arrived ──► che
 
 1. Promote a standby worker if one exists.
 2. Otherwise find online workers inside ring 1 (3 km), rank them by match score (distance, rating, reliability, tier, skills), and offer the top 8 a 25-second accept window.
-3. Every 12 seconds, or as soon as everyone in a round has declined, widen to 6, 12, then 25 km and raise the bonus (15%, 25%, 35%, 50% of pay).
+3. Every 12 seconds, or as soon as everyone in a round has declined, widen to 5, 7, then 10 km and raise the bonus (15%, 25%, 35%, 50% of pay).
 4. The first accept wins. Others see "taken". When all rings are exhausted, the business gets sorry credit.
 
 ### Real-time channels

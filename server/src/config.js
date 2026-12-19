@@ -50,7 +50,7 @@ export const PLANS = {
     monthlyPosts: 5,
     urgentFee: 79,
     guarantee: false,
-    perks: ['5 job posts a month', '12% service fee on wages', 'Urgent replacement at ₹79'],
+    perks: ['12% service fee, only on shifts that get done', '5 shift posts a month', 'Urgent search for ₹79', '₹100 credit if a no-show cannot be replaced', 'No monthly charge'],
   },
   pro: {
     id: 'pro',
@@ -60,7 +60,7 @@ export const PLANS = {
     monthlyPosts: 60,
     urgentFee: 29,
     guarantee: false,
-    perks: ['60 job posts a month', '8% service fee on wages', 'Urgent replacement at ₹29', 'Save favourite workers'],
+    perks: ['8% service fee on wages', '60 shift posts a month', 'Urgent search for ₹29', '₹100 credit if a no-show cannot be replaced', 'Save favourite workers', 'Cheaper than Starter above about ₹12,500 of wages a month'],
   },
   business: {
     id: 'business',
@@ -70,7 +70,7 @@ export const PLANS = {
     monthlyPosts: 1000,
     urgentFee: 0,
     guarantee: true,
-    perks: ['Unlimited job posts', '5% service fee on wages', 'Free urgent replacement', 'Shift guarantee: ₹250 credit if we cannot fill', 'Dedicated account manager'],
+    perks: ['5% service fee on wages', 'Unlimited shift posts', 'Urgent search at no extra cost', 'Shift guarantee: ₹250 credit if a no-show cannot be replaced', 'Dedicated account manager', 'Cheaper than Pro above about ₹50,000 of wages a month'],
   },
 };
 
@@ -79,6 +79,24 @@ export const TIERS = [
   { id: 'Gold', minShifts: 20, minRating: 4.5, minReliability: 85, perks: ['Early access to new shifts', 'Instant book without approval', 'Priority in urgent dispatch'] },
   { id: 'Silver', minShifts: 5, minRating: 4.2, minReliability: 70, perks: ['Shown higher to employers', 'Weekly bonus challenges'] },
   { id: 'Bronze', minShifts: 0, minRating: 0, minReliability: 0, perks: ['Access to all open shifts'] },
+];
+
+// Worker rewards, like Swiggy and Rapido weekly incentives: extra money for
+// working regularly. Paid by the platform into the wallet the moment a goal is met.
+export const REWARDS = [
+  { id: 'week3', period: 'week', count: 'shifts', target: 3, amount: 100, title: '3-shift week', rule: 'Finish 3 shifts between Monday and Sunday.' },
+  { id: 'weekend2', period: 'week', count: 'weekend', target: 2, amount: 75, title: 'Weekend helper', rule: 'Finish 2 Saturday or Sunday shifts this week.' },
+  { id: 'month12', period: 'month', count: 'shifts', target: 12, amount: 400, title: 'Monthly regular', rule: 'Finish 12 shifts this month.' },
+  { id: 'perfect8', period: 'month', count: 'perfect', target: 8, amount: 250, title: 'Perfect month', rule: 'Finish 8 shifts this month, all on time, with no cancellations or no-shows.' },
+  { id: 'year120', period: 'year', count: 'shifts', target: 120, amount: 2000, title: 'Year-round worker', rule: 'Finish 120 shifts this year.' },
+];
+// One-time bonuses for total shifts finished on ShiftSathi
+export const MILESTONES = [
+  { target: 10, amount: 100 },
+  { target: 25, amount: 250 },
+  { target: 50, amount: 500 },
+  { target: 100, amount: 1000 },
+  { target: 250, amount: 2500 },
 ];
 
 export const RULES = {
@@ -109,7 +127,7 @@ export const RULES = {
   employerCancel: { noticeHours: 6, compensation: 100 },
   sorryCredit: { standard: 100, guarantee: 250 },
   dispatch: {
-    rings: [3, 6, 12, 25], // km - search radius expands like ride-hailing dispatch
+    rings: [3, 5, 7, 10], // km - search radius expands like ride-hailing dispatch, kept close so the worker can still reach in time
     ringSeconds: 12,
     offerSeconds: 25,
     batch: 8,

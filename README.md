@@ -66,7 +66,7 @@ On Render's free plan the site sleeps after 15 minutes without visitors and take
 **The safety net when a worker drops out:**
 
 1. A standby worker is promoted first.
-2. Otherwise an urgent search starts. Online workers within 3 km get a 25-second offer, then 6, 12 and 25 km, with a bonus that rises each round (15% to 50% of pay).
+2. Otherwise an urgent search starts. Online workers within 3 km get a 25-second offer, then 5, 7 and 10 km, with a bonus that rises each round (15% to 50% of pay).
 3. The cancelling worker's fine funds that bonus.
 4. If nobody accepts, the business gets sorry credit (₹100, or ₹250 on the Business plan's fill guarantee).
 

@@ -9,6 +9,7 @@ import { ah, auth, requireRole, num } from '../http.js';
 import { walletOf, topUp, withdraw, chargeToPlatform, transactionsFor } from '../services/wallet.js';
 import { selfUser } from '../services/views.js';
 import { tierOf } from '../services/reliability.js';
+import { rewardsFor } from '../services/rewards.js';
 
 const r = Router();
 const fail = (s, m) => {
@@ -27,11 +28,11 @@ r.get('/wallet', auth, (req, res) => {
     const start = d.getTime();
     const end = start + 86400000;
     const sum = db.transactions
-      .filter((t) => t.userId === u.id && ['earning', 'bonus', 'compensation'].includes(t.type) && t.amount > 0 && t.at >= start && t.at < end)
+      .filter((t) => t.userId === u.id && ['earning', 'bonus', 'compensation', 'reward'].includes(t.type) && t.amount > 0 && t.at >= start && t.at < end)
       .reduce((s, t) => s + t.amount, 0);
     days.push({ day: start, amount: sum });
   }
-  res.json({ wallet: walletOf(u), transactions: txns, week: days });
+  res.json({ wallet: walletOf(u), transactions: txns, week: days, rewards: u.role === 'worker' ? rewardsFor(u) : null });
 });
 
 r.post(

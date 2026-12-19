@@ -4,7 +4,7 @@
 //  1. Standby workers are promoted instantly (airline-style overbooking).
 //  2. Then we broadcast to the best-ranked ONLINE workers inside a small
 //     radius, plus anyone who already applied (they're warm leads).
-//  3. Every few seconds without a taker, the radius widens (3 -> 6 -> 12 -> 25 km)
+//  3. Every few seconds without a taker, the radius widens (3 -> 5 -> 7 -> 10 km)
 //     and the urgent bonus grows (surge). First to accept wins.
 //  4. The cancelling worker's fine funds the bonus, so the employer pays nothing extra.
 //  5. If nobody is found, the employer gets a credit (shift guarantee).

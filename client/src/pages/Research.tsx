@@ -108,7 +108,7 @@ const PLAYBOOK = [
   ['Separate onboarding for each side, with KYC', 'All four', 'Worker sign-up checks age 18+, ID, skills and UPI. Businesses add GST, address pin and type.'],
   ['On-duty / off-duty switch', 'Uber, Rapido, delivery partners', '“Available now” switch. Only online workers receive urgent shift offers.'],
   ['Nearest-first dispatch with a timer', 'Uber, Rapido', 'Urgent shifts go to the best-ranked online workers nearby with a 25-second countdown. First to accept wins.'],
-  ['Expanding search radius', 'Uber, Rapido, Swiggy', 'Searches 3 km, then 6, 12 and 25 km if nobody accepts.'],
+  ['Expanding search radius', 'Uber, Rapido, Swiggy', 'Searches 3 km, then 5, 7 and 10 km if nobody accepts.'],
   ['Surge / dynamic pricing', 'Uber, Rapido, Zomato and Swiggy late-night fees', 'Suggested pay rises for metros, weekends, wedding season and late nights. The urgent bonus grows each search ring.'],
   ['OTP at pickup', 'Uber, Rapido', 'Workers enter the venue’s 4-digit check-in code, and must be within 400 m to mark arrival.'],
   ['Live tracking and ETA', 'All four', 'Live location from “Start journey” to arrival, road route and ETA for the employer, and a warning if someone looks late.'],

@@ -296,7 +296,7 @@ export default function Landing() {
             {[
               ['Standby moves up', 'If you booked standby workers, the first one is confirmed instantly.'],
               ['Nearby, online workers get the offer', 'Workers within 3 km who are online get a popup with an urgent bonus. First to accept wins.'],
-              ['The search widens', 'No taker in a few seconds? The radius grows to 6, 12, then 25 km, and the bonus grows with it.'],
+              ['The search widens', 'No taker in a few seconds? The radius grows to 5, 7, then 10 km, and the bonus grows with it. It stops at 10 km so whoever accepts can still reach in time.'],
               ['The no-show pays for the fix', 'The cancelling worker’s fine funds the bonus, so you pay no urgent fee.'],
               ['Still nobody? You are covered', 'You get a wallet credit and your shift stays open to new applicants.'],
             ].map(([t, b], i) => (
@@ -453,9 +453,9 @@ function DispatchIllustration() {
         <text x="200" y="207" textAnchor="middle" fill="#F2B705" fontSize="20" fontWeight="800" fontFamily="Bricolage Grotesque">
           ₹
         </text>
-        <text x="200" y="35" textAnchor="middle" fill="#64748B" fontSize="12">25 km</text>
-        <text x="200" y="80" textAnchor="middle" fill="#64748B" fontSize="12">12 km</text>
-        <text x="200" y="125" textAnchor="middle" fill="#D93B30" fontSize="12" fontWeight="700">6 km, bonus ₹160</text>
+        <text x="200" y="35" textAnchor="middle" fill="#64748B" fontSize="12">10 km</text>
+        <text x="200" y="80" textAnchor="middle" fill="#64748B" fontSize="12">7 km</text>
+        <text x="200" y="125" textAnchor="middle" fill="#D93B30" fontSize="12" fontWeight="700">5 km, bonus ₹160</text>
         <text x="200" y="170" textAnchor="middle" fill="#64748B" fontSize="12">3 km</text>
       </svg>
       <figcaption className="mt-4 flex flex-wrap justify-center gap-4 text-sm text-slate-600">

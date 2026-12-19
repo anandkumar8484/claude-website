@@ -204,6 +204,7 @@ export interface Booking {
   ratedByEmployer?: { stars: number; text?: string } | null;
   ratedByWorker?: { stars: number; text?: string } | null;
   paid?: number;
+  travelMode?: string;
   fee?: number;
   source?: string;
   route?: RouteInfo | null;

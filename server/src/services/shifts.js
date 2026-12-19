@@ -12,6 +12,7 @@ import { RULES, PLANS } from '../config.js';
 import { HttpError, emitTo, emitJob, emitAdmin, notify, logEvent } from '../core.js';
 import { haversineKm, etaMinutes, roadKm } from '../geo.js';
 import { holdEscrow, refundEscrow, releaseEscrow, chargeToPlatform, payFromPlatform, transfer, walletOf } from './wallet.js';
+import { checkRewards } from './rewards.js';
 import { statsOf, isSuspended, isPriorityTier, previewCancel, applyPenalty, rewardShift, addRating, matchScore } from './reliability.js';
 import { bookingView, jobView, jobCounts, LIVE_STATES, CONFIRMED_STATES } from './views.js';
 import { systemMessage, postMessage } from './chat.js';
@@ -327,21 +328,25 @@ export function cancelJob(job) {
 }
 
 // ---------------------------------------------------------- shift day
-export function startJourney(b) {
+const TRAVEL_MODES = { walk: 'on foot', own: 'on their own bike', biketaxi: 'by bike taxi', auto: 'by auto rickshaw', transit: 'by bus or metro' };
+
+export function startJourney(b, { travelMode, eta } = {}) {
   if (b.status !== 'confirmed') fail(409, 'You can start the journey only for a confirmed shift.');
   const job = getJob(b.jobId);
   const worker = getUser(b.workerId);
   b.status = 'on_the_way';
   b.startedAt = Date.now();
+  if (TRAVEL_MODES[travelMode]) b.travelMode = travelMode;
   const from = worker.location || worker.home;
-  b.eta = etaMinutes(from, job.location);
+  b.eta = Number.isFinite(eta) && eta > 0 ? Math.round(eta) : etaMinutes(from, job.location);
+  const how = b.travelMode ? ` ${TRAVEL_MODES[b.travelMode]}` : '';
   notify(b.employerId, {
     type: 'tracking',
-    title: `${worker.name} is on the way`,
+    title: `${worker.name} is on the way${how}`,
     body: `About ${b.eta} min away. Watch them live on the map.`,
     link: `/e/jobs/${job.id}`,
   });
-  systemMessage(b, `${worker.name} started the journey. Live location is on.`);
+  systemMessage(b, `${worker.name} started the journey${how}. Live location is on.`);
   emitBooking(b);
   save();
   return b;
@@ -440,6 +445,7 @@ export function completeBooking(b, { auto = false } = {}) {
   b.completedAt = Date.now();
   rewardShift(worker, { onTime: !b.late });
   statsOf(worker).earned += paid;
+  checkRewards(worker);
   statsOf(employer).completed += 1;
   notify(worker.id, {
     type: 'payment',
@@ -456,7 +462,14 @@ export function completeBooking(b, { auto = false } = {}) {
   });
   systemMessage(b, `Shift closed. ₹${paid} paid to ${worker.name}.`);
   const stillLive = bookingsForJob(job.id).some((x) => LIVE_STATES.includes(x.status));
-  if (!stillLive && Date.now() > job.startAt) job.status = 'completed';
+  // The shift is closed once nobody is still working it, either because it has
+  // started or because every spot was filled and everyone has now been paid.
+  if (!stillLive && (Date.now() > job.startAt || jobCounts(job).slotsLeft === 0)) {
+    job.status = 'completed';
+    job.closedAt = Date.now();
+    stopDispatchForJob(job.id);
+    for (const x of bookingsForJob(job.id)) if (['applied', 'standby'].includes(x.status)) rejectBooking(x);
+  }
   emitBooking(b);
   emitJobUpdate(job);
   logEvent('completed', `${worker.name} paid ₹${paid} by ${employerName(job)}`, { jobId: job.id });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
-import { ArrowDownLeft, ArrowUpRight, Lock, Zap } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CalendarDays, CalendarRange, CheckCircle2, Flag, Gift, Lock, Trophy, Zap } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
@@ -10,10 +10,109 @@ import { inr, relTime, TXN_LABEL } from '../../lib/format';
 import { Button, Empty, Modal, PageLoader, Segmented } from '../../components/ui';
 import type { Txn, Wallet } from '../../lib/types';
 
+interface RewardGoal {
+  id: string;
+  period: 'week' | 'month' | 'year' | 'milestone';
+  title: string;
+  rule: string;
+  amount: number;
+  target: number;
+  progress: number;
+  missed: string | null;
+  endsAt: number | null;
+  earned: boolean;
+}
+
 interface WalletRes {
   wallet: Wallet;
   transactions: Txn[];
   week: { day: number; amount: number }[];
+  rewards: { goals: RewardGoal[]; earnedTotal: number } | null;
+}
+
+const PERIOD: Record<RewardGoal['period'], { label: string; icon: typeof Gift; when: string }> = {
+  week: { label: 'This week', icon: CalendarDays, when: 'this week' },
+  month: { label: 'This month', icon: CalendarRange, when: 'this month' },
+  year: { label: 'This year', icon: Trophy, when: 'this year' },
+  milestone: { label: 'Milestone', icon: Flag, when: 'in total' },
+};
+
+const endsLabel = (endsAt: number) => {
+  const days = Math.ceil((endsAt - Date.now()) / 86400000);
+  if (days <= 1) return 'Ends tonight';
+  if (days <= 7) return `${days} days left`;
+  return `Ends ${new Date(endsAt - 1).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+};
+
+// The goal the worker is closest to, used as a nudge next to the withdraw button
+function nextGoal(goals: RewardGoal[]) {
+  return goals
+    .filter((g) => !g.earned && !g.missed && g.progress < g.target)
+    .sort((a, b) => a.target - a.progress - (b.target - b.progress) || b.amount - a.amount)[0];
+}
+
+function RewardsSection({ goals, earnedTotal }: { goals: RewardGoal[]; earnedTotal: number }) {
+  return (
+    <section className="rounded-3xl border border-line bg-white p-6" aria-labelledby="rewards-title">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 id="rewards-title" className="flex items-center gap-2 font-bold">
+            <Gift className="h-5 w-5 text-haldi-600" />
+            Rewards for regular work
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">Extra money on top of your wages. It lands in this wallet the moment you reach a goal, ready to withdraw.</p>
+        </div>
+        {earnedTotal > 0 && (
+          <span className="num rounded-full bg-mehendi-50 px-3 py-1 text-sm font-bold text-mehendi-600">{inr(earnedTotal)} earned from rewards</span>
+        )}
+      </div>
+      <ul className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {goals.map((g) => {
+          const P = PERIOD[g.period];
+          const pctDone = Math.round((g.progress / g.target) * 100);
+          const left = g.target - g.progress;
+          return (
+            <li key={g.id} className={clsx('flex flex-col rounded-2xl border p-4', g.earned ? 'border-mehendi-500/40 bg-mehendi-50' : 'border-line bg-white')}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+                    <P.icon className="h-3.5 w-3.5" />
+                    {P.label}
+                  </div>
+                  <h3 className="mt-1 font-bold">{g.title}</h3>
+                </div>
+                <span className={clsx('num shrink-0 rounded-full px-2.5 py-1 text-sm font-extrabold', g.earned ? 'bg-mehendi-500 text-white' : 'bg-haldi-50 text-ink')}>+{inr(g.amount)}</span>
+              </div>
+              <p className="mt-1 flex-1 text-sm text-slate-600">{g.rule}</p>
+              <div className="mt-3">
+                <div className="mb-1 flex justify-between text-xs">
+                  <span className="num font-semibold">
+                    {g.progress} of {g.target} shifts
+                  </span>
+                  {g.endsAt && !g.earned && <span className="text-slate-500">{endsLabel(g.endsAt)}</span>}
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label={`${g.title} progress`} aria-valuemin={0} aria-valuemax={g.target} aria-valuenow={g.progress}>
+                  <div className={clsx('h-full rounded-full', g.earned ? 'bg-mehendi-500' : g.missed ? 'bg-slate-300' : 'bg-haldi-400')} style={{ width: `${Math.max(3, pctDone)}%` }} />
+                </div>
+                <p className={clsx('mt-2 text-xs font-semibold', g.earned ? 'text-mehendi-600' : g.missed ? 'text-sindoor-600' : 'text-slate-600')}>
+                  {g.earned ? (
+                    <span className="inline-flex items-center gap-1">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Earned. {inr(g.amount)} added to your wallet.
+                    </span>
+                  ) : g.missed ? (
+                    `${g.missed} Try again next month.`
+                  ) : (
+                    `${left} more shift${left === 1 ? '' : 's'} ${P.when} to earn ${inr(g.amount)}.`
+                  )}
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 export function TxnList({ txns }: { txns: Txn[] }) {
@@ -66,6 +165,7 @@ export default function WorkerWallet() {
   const max = Math.max(1, ...data.week.map((d) => d.amount));
   const weekTotal = data.week.reduce((s, d) => s + d.amount, 0);
   const fee = speed === 'instant' && user.tier !== 'Platinum' ? meta.rules.instantPayoutFee : 0;
+  const nudge = data.rewards ? nextGoal(data.rewards.goals) : undefined;
 
   const withdraw = async () => {
     setBusy(true);
@@ -98,6 +198,14 @@ export default function WorkerWallet() {
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             Employers pay wages into escrow before your shift starts, so the money is always there when you finish.
           </div>
+          {nudge && (
+            <div className="mt-4 flex items-start gap-2 rounded-2xl bg-white/10 p-3 text-sm">
+              <Gift className="mt-0.5 h-4 w-4 shrink-0 text-haldi-200" />
+              <span>
+                <span className="font-bold text-haldi-200">Next reward:</span> finish {nudge.target - nudge.progress} more shift{nudge.target - nudge.progress === 1 ? '' : 's'} {PERIOD[nudge.period].when} to get {inr(nudge.amount)} extra.
+              </span>
+            </div>
+          )}
         </section>
         <section className="rounded-3xl border border-line bg-white p-6">
           <div className="flex items-baseline justify-between">
@@ -125,6 +233,8 @@ export default function WorkerWallet() {
           </div>
         </section>
       </div>
+
+      {data.rewards && <RewardsSection goals={data.rewards.goals} earnedTotal={data.rewards.earnedTotal} />}
 
       <section className="rounded-3xl border border-line bg-white p-6">
         <h2 className="font-bold">Transactions</h2>

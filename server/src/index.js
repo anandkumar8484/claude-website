@@ -11,6 +11,7 @@ import { initRealtime } from './realtime.js';
 import { startScheduler } from './scheduler.js';
 import { resumeDispatches } from './services/dispatch.js';
 import { resumeBotJourneys } from './services/bots.js';
+import { startDemoActivity, startDemoActivityIfQuiet } from './services/activity.js';
 import authRoutes from './routes/auth.js';
 import jobRoutes from './routes/jobs.js';
 import bookingRoutes from './routes/bookings.js';
@@ -23,10 +24,12 @@ const args = process.argv.slice(2);
 const PORT = Number(process.env.PORT) || 4000;
 
 if (args.includes('--reset')) resetDb();
+let freshSeed = false;
 if (!loadDb()) {
   console.log('[seed] creating demo marketplace...');
   seedAll();
   flush();
+  freshSeed = true;
 } else {
   const added = topUpJobs();
   if (added) console.log(`[seed] topped up ${added} future shifts`);
@@ -57,6 +60,10 @@ initRealtime(server);
 startScheduler();
 resumeDispatches();
 resumeBotJourneys();
+if (!args.includes('--seed-only')) {
+  if (freshSeed) startDemoActivity();
+  else startDemoActivityIfQuiet();
+}
 
 server.listen(PORT, () => {
   console.log(`ShiftSathi API on http://localhost:${PORT}  (${db.users.length} users, ${db.jobs.length} shifts)`);

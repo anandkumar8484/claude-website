@@ -219,7 +219,7 @@ export default function JobDetail() {
                   </span>
                 )}
               </div>
-              {Number.isFinite(straightKm) && <TravelPlanner distanceKm={straightKm} startAt={job.startAt} from={origin} to={job.location} />}
+              {Number.isFinite(straightKm) && <TravelPlanner distanceKm={straightKm} startAt={job.startAt} from={origin} to={job.location} jobId={job.id} />}
             </div>
           </section>
 
