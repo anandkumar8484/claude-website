@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import { ChevronDown, Lightbulb, MapPin, Repeat, Rocket, Siren, Users, Zap } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
+import { addMoney, askForMoney } from '../../lib/money';
 import { inr, pct } from '../../lib/format';
 import { crewText } from '../../lib/work';
 import { ActionBar, Button, Toggle } from '../../components/ui';
@@ -159,20 +160,28 @@ export default function PostJob() {
   const workMissing = !tasks.length && description.trim().length < 10;
   const payN = Number(pay) || sugg?.recommended || 0;
   const wages = payN * slots;
-  const fee = Math.round(wages * plan.feePct);
+  const fee = Math.round(payN * plan.feePct) * slots;
   const extras = (boosted ? meta.rules.boostFee : 0) + (urgent ? plan.urgentFee : 0);
   const total = wages + fee + extras;
-  const covered = payN ? Math.min(slots, Math.floor(user.wallet.balance / payN)) : slots;
+  const balance = Math.max(0, user.wallet.balance);
+  const short = payN ? Math.max(0, total - user.wallet.balance) : 0;
   const minutesAway = Math.round((startAt - Date.now()) / 60000);
   const soon = minutesAway > 0 && minutesAway < URGENT_WINDOW_MIN;
   const problem = !hours ? 'Choose a start and end time.' : minutesAway <= -5 ? 'That start time has already passed.' : hours > 14 ? 'A shift can be at most 14 hours.' : null;
 
-  const submit = async () => {
+  const askMoney = () =>
+    addMoney({
+      short,
+      text: `${balance ? `Your wallet has ${inr(balance)}, but this shift needs ${inr(total)}` : `Your wallet is empty and this shift needs ${inr(total)}`} for ${slots} worker${slots > 1 ? 's' : ''}. Please add ${inr(short)} to post it.`,
+      then: { label: urgent ? 'Post and search now' : 'Post the shift', run: () => postNow.current() },
+    });
+  const submit = async (paid = false) => {
     if (workMissing) {
       setAskWork(true);
       workRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
+    if (short && !paid) return askMoney();
     setBusy(true);
     try {
       const r = await api.post<{ job: Job; alerted: number; invited: number; dispatchId: string | null }>('/jobs', {
@@ -209,16 +218,20 @@ export default function PostJob() {
       });
       nav(`/e/jobs/${r.job.id}`);
     } catch (e) {
-      toast({ title: 'Could not post the shift', body: errMsg(e), tone: 'red' });
+      if (!askForMoney(e, { label: 'Post the shift', run: () => postNow.current() })) toast({ title: 'Could not post the shift', body: errMsg(e), tone: 'red' });
     } finally {
       setBusy(false);
     }
   };
 
+  // the "Add money" box carries on from here, with the form as it is by then
+  const postNow = useRef(() => {});
+  postNow.current = () => submit(true);
+
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   const postButton = (
-    <Button size="lg" className="w-full" onClick={submit} loading={busy} disabled={!!problem || !payN}>
+    <Button size="lg" className="w-full" onClick={() => submit()} loading={busy} disabled={!!problem || !payN}>
       {urgent ? 'Post and search now' : 'Post shift'}
     </Button>
   );
@@ -365,7 +378,7 @@ export default function PostJob() {
                   <span className="truncate">{address || 'Add the address'}</span>
                 </p>
                 <p className="text-sm text-slate-600">
-                  {[title || TITLE_IDEAS[category]?.[0], split ? crewText(split)?.toLowerCase() : 'men and women', `${standby} standby`, canPair && friends && 'can bring a friend'].filter(Boolean).join(', ')}
+                  {[title || TITLE_IDEAS[category]?.[0], split ? crewText(split)?.toLowerCase() : 'men and women', `${standby} standby`, canPair && friends && 'can bring friends'].filter(Boolean).join(', ')}
                 </p>
               </div>
               <ChevronDown className={clsx('h-5 w-5 shrink-0 text-slate-500 transition', more && 'rotate-180')} aria-hidden />
@@ -409,8 +422,8 @@ export default function PostJob() {
                 {canPair && (
                   <Option
                     icon={<Users className="h-5 w-5 text-neel-500" />}
-                    title="Workers can bring a friend"
-                    body="A worker can share this shift with one friend and come as a pair. Each books their own spot and is paid separately."
+                    title="Workers can bring friends"
+                    body={`A worker can share this shift with up to ${meta.rules.friends.max} friends, while spots are left. You see them as one group. Each books their own spot and is paid separately.`}
                     checked={friends}
                     onChange={setFriends}
                   />
@@ -503,16 +516,17 @@ export default function PostJob() {
               </div>
             </dl>
             <p className="text-xs text-slate-500">
-              {extras ? `${inr(extras)} is charged when you post. ` : 'Nothing is charged now. '}A worker's wage is locked in your wallet when they book, and paid when you close the shift. If someone does not come, you get it back.
+              {extras ? `${inr(extras)} is charged when you post. ` : 'Nothing is charged now. '}When a worker books, their wage and our fee are set aside in your wallet. The wage is paid when you close the shift. If someone does not come, you get both back.
             </p>
-            {covered < slots && (
-              <p className="rounded-xl bg-haldi-50 p-3 text-xs text-haldi-600">
-                Your wallet has {inr(user.wallet.balance)}, enough for {covered} of {slots} workers.{' '}
-                <Link to="/e/wallet" className="font-bold underline">
+            {short > 0 && (
+              <div className="rounded-xl bg-haldi-50 p-3 text-sm">
+                <p>
+                  {balance ? `Your wallet has ${inr(balance)}.` : 'Your wallet is empty.'} Please add <span className="num font-bold">{inr(short)}</span> to post this shift.
+                </p>
+                <button onClick={askMoney} className="mt-1 min-h-9 font-bold text-neel-600 underline">
                   Add money
-                </Link>{' '}
-                so everyone can book.
-              </p>
+                </button>
+              </div>
             )}
             <div className="max-lg:hidden">{postButton}</div>
             <p className="text-center text-xs text-slate-500">

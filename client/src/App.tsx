@@ -23,10 +23,29 @@ import Notifications from './pages/Notifications';
 import Admin from './pages/Admin';
 
 function ScrollTop() {
-  const { pathname } = useLocation();
+  const { pathname, hash, key } = useLocation();
+  // a link to a part of a page, like /#workers, works from any page and again when pressed twice
+  const again = hash ? key : '';
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
+    const part = hash && document.getElementById(hash.slice(1));
+    if (!part) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    // stay on that part while the page above it is still loading, unless the person scrolls
+    const watch = new ResizeObserver(() => part.scrollIntoView());
+    const stop = () => watch.disconnect();
+    part.scrollIntoView();
+    watch.observe(document.body);
+    const timer = setTimeout(stop, 2500);
+    const moves = ['wheel', 'touchstart', 'keydown', 'mousedown'];
+    moves.forEach((m) => window.addEventListener(m, stop, { once: true, passive: true }));
+    return () => {
+      stop();
+      clearTimeout(timer);
+      moves.forEach((m) => window.removeEventListener(m, stop));
+    };
+  }, [pathname, hash, again]);
   return null;
 }
 

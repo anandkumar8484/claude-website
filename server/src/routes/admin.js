@@ -5,7 +5,7 @@ import { CITIES, PLANS, suggestPay, nearestCity } from '../config.js';
 import { HttpError, logEvent } from '../core.js';
 import { ah, auth, requireRole, num } from '../http.js';
 import { randomNear, haversineKm } from '../geo.js';
-import { platformRevenue } from '../services/wallet.js';
+import { needMoney, platformRevenue, shiftCost } from '../services/wallet.js';
 import { tierOf, statsOf } from '../services/reliability.js';
 import { LIVE_STATES, CONFIRMED_STATES, jobView } from '../services/views.js';
 import { newBooking, confirmBooking, cancelByWorker, markNoShow, updateWorkerLocation } from '../services/shifts.js';
@@ -114,6 +114,7 @@ r.post(
         slots: isCancel ? 3 : 2,
         instantBook: false,
       });
+      needMoney(u, shiftCost(job, u) * job.slots, 'try this demo');
       job.title = isCancel ? 'Catering staff for engagement party' : 'Buffet helpers for birthday party';
       job.createdAt = now;
       job.earlyAccessUntil = 0;
@@ -122,7 +123,7 @@ r.post(
       const crew = bots.slice(0, job.slots);
       const bookings = crew.map((w) => {
         const b = newBooking(job, w);
-        confirmBooking(b, job, { source: 'employer', allowNegative: true });
+        confirmBooking(b, job);
         return b;
       });
       if (isCancel) {
@@ -163,7 +164,7 @@ r.post(
         return res.json({ jobId: job.id, dispatchId: d?.id });
       }
       const b = newBooking(job, u);
-      confirmBooking(b, job, { source: 'employer', allowNegative: true });
+      confirmBooking(b, job);
       logEvent('demo', `Demo shift created for ${u.name}`);
       save();
       return res.json({ jobId: job.id, bookingId: b.id });

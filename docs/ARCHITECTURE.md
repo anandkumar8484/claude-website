@@ -26,7 +26,7 @@ applied ──► confirmed ──► on_the_way ──► arrived ──► che
    └► withdrawn                                    ► no_show    (30 min after start)
 ```
 
-- **Confirm** holds the wage in the business's escrow. **Complete** releases it to the worker and charges the service fee.
+- **Confirm** holds the wage and the service fee in the business's escrow, and is refused if the wallet is short, so the wallet never goes below zero. **Complete** releases the wage to the worker and takes the fee from what was held.
 - **Arrived** is only accepted within 400 m of the venue. **Check-in** needs the business's 4-digit code, so a shift cannot start without both people agreeing.
 - **Cancel** or **no-show** within 48 hours of the start triggers `startDispatch`.
 

@@ -102,12 +102,14 @@ export const MILESTONES = [
 
 export const RULES = {
   workerCommissionPct: 0, // workers keep 100% of wages, the employer pays the service fee
+  // Adding money. UPI allows up to ₹1 lakh in one payment.
+  topUp: { min: 100, max: 200000, upiMax: 100000 },
   boostFee: 99, // featured listing, shown first and pushed to more workers
-  instantPayoutFee: 5, // only on extra withdrawals the worker makes by hand; shift pay is sent free
+  instantPayoutFee: 5, // to get wallet money in UPI at once; next day is free
   // One-tap booking: ID checked and at least this reliable. New workers start at 90.
   instantBook: { minReliability: 70 },
-  // Coming as a pair: only on shifts with this many spots, and the friend's spot is kept this long
-  friends: { minSlots: 3, holdMinutes: 30, noHoldMinutes: 60 },
+  // Coming as a group: only on shifts with this many spots, up to this many friends, and their spots are kept this long
+  friends: { minSlots: 3, max: 3, holdMinutes: 30, noHoldMinutes: 60 },
   undoMinutes: 10, // a one-tap booking can be undone free for this long, in case of a wrong tap
   checkInOpensHours: 3, // how early the venue code can be used
   codeTries: 5, // wrong check-in codes before a short wait

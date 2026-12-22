@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import clsx from 'clsx';
-import { AlertTriangle, Check, ChevronLeft, Clock, ExternalLink, KeyRound, MapPin, Maximize2, MessageCircle, Minimize2, Navigation, Phone, Play, Siren, Star, Undo2, Wallet } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, Clock, ExternalLink, KeyRound, MapPin, Maximize2, MessageCircle, Minimize2, Navigation, Phone, Play, Siren, Star, Undo2, Wallet, Lock } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
@@ -311,7 +311,6 @@ export default function LiveShift() {
   const codeOpen = job.startAt - now <= meta.rules.checkInOpensHours * 3600000;
   const paidBy = job.endAt + meta.rules.autoCompleteHours * 3600000;
   const upi = user.profile?.upi;
-  const autoPay = !!upi && user.profile?.autoPayout !== false;
   const codeBox = (hint: string) => <CodeBox code={code} setCode={setCode} onFull={checkIn} busy={busy === 'checkin'} hint={hint} focus={b.status === 'arrived'} inputRef={codeRef} />;
   const displayEta = eta ?? b.eta ?? (myPos ? Math.round((roadKm(myPos, venue) / CITY_SPEED) * 60) : null);
   const total = job.pay + (b.bonus || 0);
@@ -421,7 +420,7 @@ export default function LiveShift() {
 
         <div className="space-y-4">
           <section className="rounded-3xl border border-line bg-white p-5">
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={ended ? 'red' : 'neel'}>{STATUS_LABEL[b.status]}</Badge>
@@ -432,9 +431,13 @@ export default function LiveShift() {
                   {employerName}, {dayLabel(job.startAt)} {timeFmt(job.startAt)} to {timeFmt(job.endAt)}
                 </p>
               </div>
-              <div className="text-right">
+              {/* a row of its own on a phone, so neither the title nor the pay is squeezed */}
+              <div className="flex shrink-0 flex-row-reverse items-center justify-between gap-3 whitespace-nowrap rounded-xl bg-haldi-50 px-4 py-2 sm:block sm:bg-transparent sm:p-0 sm:text-right">
                 <div className="num font-display text-2xl font-extrabold">{inr(total)}</div>
-                <div className="text-xs text-slate-500">{b.status === 'completed' ? 'paid' : ended ? 'not paid' : 'locked for you'}</div>
+                <div className="flex items-center gap-1.5 text-sm text-slate-700 sm:justify-end sm:text-xs sm:text-slate-500">
+                  {!ended && b.status !== 'completed' && <Lock className="h-3.5 w-3.5" aria-hidden />}
+                  {b.status === 'completed' ? 'Paid' : ended ? 'Not paid' : 'Locked for you'}
+                </div>
               </div>
             </div>
 
@@ -559,7 +562,7 @@ export default function LiveShift() {
               </div>
               <div className="num mt-1 font-display text-4xl font-extrabold">{clock((now - (b.checkInAt || now)) / 1000)}</div>
               <p className="mt-2 text-sm text-mehendi-50">
-                Nothing more to tap. The shift ends at {timeFmt(job.endAt)} and all {inr(total)} goes to {autoPay ? upi : 'your wallet'} when {employerName} closes it, by {timeFmt(paidBy)} at the latest.
+                Nothing more to tap. The shift ends at {timeFmt(job.endAt)} and all {inr(total)} goes to your wallet when {employerName} closes it, by {timeFmt(paidBy)} at the latest.
               </p>
             </section>
           )}
@@ -567,7 +570,7 @@ export default function LiveShift() {
           {b.status === 'completed' && (
             <section className="space-y-4 rounded-3xl border border-line bg-white p-5">
               <div className="flex items-center gap-3 rounded-2xl bg-mehendi-50 p-4">
-                <Wallet className="h-8 w-8 text-mehendi-500" />
+                <Wallet className="h-8 w-8 shrink-0 text-mehendi-500" />
                 <div>
                   <div className="num font-display text-2xl font-extrabold text-mehendi-600">{inr(b.paid || total)} paid</div>
                   {b.payout ? (
@@ -575,12 +578,16 @@ export default function LiveShift() {
                       {b.payout < (b.paid || total) ? `${inr(b.payout)} sent to ${upi}. The rest cleared a fine you owed.` : `Your full wage was sent to ${upi}.`}
                     </p>
                   ) : (
-                    <Link to={upi ? '/w/wallet' : '/w/profile'} className="text-sm font-semibold text-mehendi-600 underline">
-                      {upi ? 'It is in your wallet. Send it to UPI' : 'It is in your wallet. Add your UPI ID to get it'}
-                    </Link>
+                    <p className="text-sm text-mehendi-600">It is in your wallet now. Send it to your UPI when you like.</p>
                   )}
                 </div>
               </div>
+              {!b.payout && (
+                <Link to="/w/wallet" className="flex h-12 items-center justify-center gap-2 rounded-xl bg-neel-600 font-bold text-white hover:bg-neel-700">
+                  <Wallet className="h-5 w-5" />
+                  Open my wallet
+                </Link>
+              )}
               {b.ratedByEmployer && (
                 <p className="flex items-center gap-2 text-sm">
                   <Star className="h-4 w-4 fill-haldi-400 text-haldi-400" />

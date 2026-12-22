@@ -35,14 +35,24 @@ r.get('/wallet', auth, (req, res) => {
   res.json({ wallet: walletOf(u), transactions: txns, week: days, rewards: u.role === 'worker' ? rewardsFor(u) : null });
 });
 
+// In production the payment company shows its own page for each of these and tells us when
+// the money has arrived. Card numbers and bank passwords never reach this server.
+const PAY_BY = { upi: 'UPI', card: 'Card', netbanking: 'Net banking' };
+
 r.post(
   '/wallet/topup',
   auth,
   requireRole('employer'),
   ah((req, res) => {
     const amount = Math.round(num(req.body.amount));
-    if (amount < 100 || amount > 200000) fail(400, 'Top up between ₹100 and ₹2,00,000.');
-    topUp(req.user, amount, 'Wallet top-up via UPI (demo, no real money)');
+    const method = PAY_BY[req.body.method] ? req.body.method : 'upi';
+    const via = String(req.body.via || '').trim().slice(0, 50);
+    const { min, max, upiMax } = RULES.topUp;
+    if (amount < min || amount > max) fail(400, 'You can add between ₹100 and ₹2,00,000 at a time.');
+    if (method === 'upi' && amount > upiMax) fail(400, 'UPI allows up to ₹1,00,000 in one payment. Use net banking or a card for more.');
+    if (method === 'upi' && via.includes('@') && !/^[\w.-]{2,}@[a-z]{2,}$/i.test(via)) fail(400, 'Check the UPI ID. It looks like name@bank.');
+    if (method !== 'upi' && /\d{6,}/.test(via.replace(/[\s-]/g, ''))) fail(400, 'Please do not type card or account numbers here.');
+    topUp(req.user, amount, [PAY_BY[method], via, 'demo payment'].filter(Boolean).join(', '), method);
     res.json({ wallet: walletOf(req.user) });
   }),
 );

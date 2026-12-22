@@ -2,7 +2,7 @@
 // three ready-made demo accounts (worker, employer, ops admin).
 import crypto from 'node:crypto';
 import { db, uid, save } from './db.js';
-import { CITIES, CATEGORIES, nearestCity, suggestPay } from './config.js';
+import { CITIES, CATEGORIES, PLANS, nearestCity, suggestPay } from './config.js';
 import { randomNear, roadKm, pickTravelMode } from './geo.js';
 import { statsOf } from './services/reliability.js';
 
@@ -265,8 +265,9 @@ function seedBooking(job, worker, status, extra = {}) {
     b.escrow = job.pay;
     b.confirmedAt = b.createdAt + 600000;
     if (worker.isBot) b.travelMode = pickTravelMode(roadKm(worker.location || worker.home, job.location));
-    employer.wallet.balance -= job.pay;
-    employer.wallet.escrow += job.pay;
+    b.feeHeld = Math.round(job.pay * PLANS[employer.business?.plan || 'free'].feePct);
+    employer.wallet.balance -= job.pay + b.feeHeld;
+    employer.wallet.escrow += job.pay + b.feeHeld;
   }
   db.bookings.push(b);
   return b;

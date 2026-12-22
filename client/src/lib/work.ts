@@ -21,3 +21,6 @@ export function crewText(split: Job['split']) {
   if (!split.male) return 'Women only';
   return `${split.male} ${split.male > 1 ? 'men' : 'man'} and ${split.female} ${split.female > 1 ? 'women' : 'woman'}`;
 }
+
+/** "Rahul", "Rahul and Sunita", "Rahul, Sunita and Aman" */
+export const listNames = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '');

@@ -20,9 +20,12 @@ export const tokenStore = {
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** how much money is missing in the wallet, in rupees */
+  short?: number;
+  constructor(message: string, status: number, short?: number) {
     super(message);
     this.status = status;
+    this.short = short;
   }
 }
 
@@ -49,7 +52,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError((data as { error?: string }).error || `Request failed (${res.status})`, res.status);
+    throw new ApiError((data as { error?: string }).error || `Request failed (${res.status})`, res.status, (data as { short?: number }).short);
   }
   return data as T;
 }

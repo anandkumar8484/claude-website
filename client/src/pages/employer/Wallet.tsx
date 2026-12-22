@@ -6,6 +6,7 @@ import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { useSocketEvent } from '../../lib/socket';
 import { inr, pct } from '../../lib/format';
+import { addMoney } from '../../lib/money';
 import { Button, Modal, PageLoader } from '../../components/ui';
 import { TxnList } from '../worker/Wallet';
 import type { Me, Plan, Txn, Wallet } from '../../lib/types';
@@ -14,10 +15,7 @@ export default function EmployerWallet() {
   const user = useAuth((s) => s.user)!;
   const meta = useAuth((s) => s.meta)!;
   const setUser = useAuth((s) => s.setUser);
-  const refresh = useAuth((s) => s.refresh);
   const [data, setData] = useState<{ wallet: Wallet; transactions: Txn[] } | null>(null);
-  const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState(5000);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Plan | null>(null);
 
@@ -26,21 +24,6 @@ export default function EmployerWallet() {
     load();
   }, []);
   useSocketEvent('wallet:update', load);
-
-  const topUp = async () => {
-    setBusy('topup');
-    try {
-      await api.post('/wallet/topup', { amount });
-      toast({ title: `${inr(amount)} added to your wallet`, body: 'Demo top-up. No real money was charged.', tone: 'green' });
-      setOpen(false);
-      load();
-      refresh();
-    } catch (e) {
-      toast({ title: 'Could not add money', body: errMsg(e), tone: 'red' });
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const subscribe = async (plan: string) => {
     setBusy(plan);
@@ -66,19 +49,21 @@ export default function EmployerWallet() {
       <div className="grid gap-4 md:grid-cols-2">
         <section className="rounded-3xl bg-neel-600 p-6 text-white">
           <div className="text-sm text-neel-100">Available balance</div>
-          <div className="num mt-1 font-display text-5xl font-extrabold">{inr(data.wallet.balance)}</div>
-          <Button variant="haldi" size="lg" className="mt-5 w-full" onClick={() => setOpen(true)}>
+          <div className="num mt-1 font-display text-5xl font-extrabold">{inr(Math.max(0, data.wallet.balance))}</div>
+          {data.wallet.balance < 0 && <p className="mt-1 text-sm text-neel-100">{inr(-data.wallet.balance)} is due from an earlier shift. It is cleared when you add money.</p>}
+          <Button variant="haldi" size="lg" className="mt-5 w-full" onClick={() => addMoney()}>
             Add money
           </Button>
+          <p className="mt-2 text-center text-sm text-neel-100">UPI, card or net banking</p>
         </section>
         <section className="rounded-3xl border border-line bg-white p-6">
           <div className="flex items-center gap-2 text-sm text-slate-600">
             <Lock className="h-4 w-4" />
-            Held in escrow
+            Held for booked workers
           </div>
           <div className="num mt-1 font-display text-4xl font-bold">{inr(data.wallet.escrow)}</div>
           <p className="mt-3 text-sm text-slate-600">
-            Wages for confirmed workers stay here until you close each shift. If a worker cancels or does not show up, their share comes straight back to your balance.
+            When a worker is booked, their wage and our service fee are set aside here until you close the shift. If they cancel or do not come, all of it goes back to your balance.
           </p>
         </section>
       </div>
@@ -175,9 +160,9 @@ export default function EmployerWallet() {
                   </Button>
                   <Button
                     onClick={() => {
+                      const plan = confirm;
                       setConfirm(null);
-                      setAmount([2000, 5000, 10000, 25000].find((v) => v >= short) || 50000);
-                      setOpen(true);
+                      addMoney({ short, text: `${plan.name} costs ${inr(plan.price)} a month. Please add ${inr(short)} to switch.`, then: { label: `Switch to ${plan.name}`, run: () => setConfirm(plan) } });
                     }}
                   >
                     Add money
@@ -198,19 +183,6 @@ export default function EmployerWallet() {
         );
       })()}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Add money">
-        <div className="grid grid-cols-3 gap-2">
-          {[2000, 5000, 10000, 25000, 50000, 100000].map((v) => (
-            <button key={v} onClick={() => setAmount(v)} className={clsx('chip justify-center', amount === v && 'chip-on')}>
-              {inr(v)}
-            </button>
-          ))}
-        </div>
-        <p className="mt-4 text-sm text-slate-600">In the real product this opens UPI or card checkout. Here it adds demo money instantly.</p>
-        <Button className="mt-4 w-full" size="lg" onClick={topUp} loading={busy === 'topup'}>
-          Add {inr(amount)}
-        </Button>
-      </Modal>
     </div>
   );
 }

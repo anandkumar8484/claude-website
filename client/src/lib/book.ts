@@ -16,7 +16,7 @@ export function useBook(onApplied?: (jobId: string, b: { id: string; status: Boo
   const nav = useNavigate();
   const [busy, setBusy] = useState<string | null>(null);
 
-  const book = async (job: Job, extra: { note?: string; withFriend?: boolean; friendCode?: string } = {}) => {
+  const book = async (job: Job, extra: { note?: string; friends?: number; friendCode?: string } = {}) => {
     setBusy(job.id);
     try {
       const { booking } = await api.post<{ booking: { id: string; status: BookingStatus } }>(`/jobs/${job.id}/apply`, extra);

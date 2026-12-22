@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { Bell, BadgeCheck, CheckCircle2, GraduationCap, LogOut, ShieldAlert } from 'lucide-react';
+import { Bell, BadgeCheck, CheckCircle2, GraduationCap, LogOut, ShieldAlert, ChevronDown } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
@@ -33,11 +33,18 @@ export default function WorkerProfile() {
   const [radius, setRadius] = useState(user.profile?.radiusKm || 10);
   const [alerts, setAlerts] = useState(user.alerts || { enabled: true, categories: user.profile?.skills || [], radiusKm: 15, minPay: 0 });
   const [busy, setBusy] = useState(false);
+  // on a phone the long lists stay short until asked for
+  const [allLevels, setAllLevels] = useState(false);
+  const [allSkills, setAllSkills] = useState(false);
   const [perm, setPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'denied');
 
   const save = async () => {
     if (upi && !/^[\w.-]+@[\w]+$/.test(upi)) {
       toast({ title: 'Check your UPI ID', body: 'It looks like name@bank, for example rahul.v@okaxis.', tone: 'red' });
+      return;
+    }
+    if (!gender) {
+      toast({ title: 'Choose Man, Woman or Other', body: 'It is under Your details.', tone: 'red' });
       return;
     }
     setBusy(true);
@@ -64,32 +71,34 @@ export default function WorkerProfile() {
   const tiers = [...meta.tiers].reverse();
 
   return (
-    <div className="space-y-6">
-      <section className="flex flex-wrap items-center gap-5 rounded-3xl border border-line bg-white p-6">
-        <Avatar name={user.name} size={72} />
+    <div className="space-y-4 sm:space-y-6">
+      <section className="flex items-start gap-4 rounded-3xl border border-line bg-white p-5 sm:items-center sm:gap-5 sm:p-6">
+        <Avatar name={user.name} size={64} />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-extrabold">{user.name}</h1>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h1 className="text-xl font-extrabold leading-tight sm:text-2xl">{user.name}</h1>
             {user.verified && <BadgeCheck className="h-5 w-5 text-neel-500" aria-label="ID verified" />}
             <TierBadge tier={user.tier} />
           </div>
-          <p className="text-slate-600">
-            {user.city}
-            {user.student && user.college ? (
-              <>
-                , <GraduationCap className="inline h-4 w-4" /> {user.college}
-              </>
-            ) : null}
-            , {user.phone}
-          </p>
-          <div className="mt-2 flex items-center gap-2 text-sm">
+          <div className="mt-1 flex items-center gap-1.5 whitespace-nowrap text-sm">
             <Stars value={user.rating.avg || 0} />
             <span className="font-semibold">{user.rating.count ? user.rating.avg.toFixed(1) : 'No ratings yet'}</span>
-            {user.rating.count > 0 && <span className="text-slate-500">from {user.rating.count} employers</span>}
+            {user.rating.count > 0 && <span className="text-slate-500">({user.rating.count})</span>}
           </div>
+          <p className="mt-1.5 text-sm text-slate-600">
+            {user.city}, <span className="whitespace-nowrap">{user.phone}</span>
+          </p>
+          {user.student && user.college && (
+            <p className="mt-0.5 flex items-start gap-1.5 text-sm text-slate-600">
+              <GraduationCap className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              {user.college}
+            </p>
+          )}
         </div>
+        {/* phones have Sign out in the bar at the top */}
         <Button
           variant="outline"
+          className="max-sm:hidden"
           onClick={async () => {
             await logout();
             nav('/');
@@ -100,22 +109,31 @@ export default function WorkerProfile() {
         </Button>
       </section>
 
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
         <Stat label="Shifts done" value={String(user.completed ?? 0)} />
         <Stat label="On time" value={user.onTimeRate != null ? `${user.onTimeRate}%` : 'New'} />
         <Stat label="Earned" value={inr(t?.earned)} />
         <Stat label="Strikes" value={`${t?.strikes ?? 0} of ${t?.strikeLimit ?? 3}`} warn={!!t?.strikes} />
       </div>
 
-      <section className="rounded-3xl border border-line bg-white p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="rounded-3xl border border-line bg-white p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h2 className="text-lg font-bold">Your trust score</h2>
           <span className="text-sm text-slate-600">Better scores get more work and first pick of shifts</span>
         </div>
         <div className="mt-4 max-w-xl">
           <ReliabilityMeter value={user.reliability ?? 80} />
         </div>
-        <ol className="mt-6 grid gap-3 sm:grid-cols-4">
+        {progress?.next && (
+          <p className="mt-4 text-sm">
+            <span className="font-semibold">To reach {progress.next}:</span> {progress.needs.join(', ')}.
+          </p>
+        )}
+        <button onClick={() => setAllLevels(!allLevels)} aria-expanded={allLevels} className="mt-2 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-neel-600 sm:hidden">
+          {allLevels ? 'Hide the levels' : 'See what each level gives you'}
+          <ChevronDown className={clsx('h-4 w-4 transition', allLevels && 'rotate-180')} aria-hidden />
+        </button>
+        <ol className={clsx('mt-2 gap-3 sm:mt-5 sm:grid sm:grid-cols-4', allLevels ? 'grid' : 'hidden')}>
           {tiers.map((tr) => {
             const reached = tiers.findIndex((x) => x.id === user.tier) >= tiers.findIndex((x) => x.id === tr.id);
             return (
@@ -136,14 +154,9 @@ export default function WorkerProfile() {
             );
           })}
         </ol>
-        {progress?.next && (
-          <p className="mt-4 text-sm">
-            <span className="font-semibold">To reach {progress.next}:</span> {progress.needs.join(', ')}.
-          </p>
-        )}
       </section>
 
-      <section className="rounded-3xl border border-line bg-white p-6">
+      <section className="rounded-3xl border border-line bg-white p-5 sm:p-6">
         <h2 className="flex items-center gap-2 text-lg font-bold">
           <ShieldAlert className="h-5 w-5 text-sindoor-500" />
           Penalties
@@ -166,21 +179,50 @@ export default function WorkerProfile() {
         ) : (
           <p className="mt-2 text-sm text-slate-600">A clean record. Keep showing up on time and you will climb tiers quickly.</p>
         )}
-        <p className="mt-3 text-xs text-slate-500">
+        <p className={clsx('mt-3 text-xs text-slate-500', !t?.penalties.length && 'max-sm:hidden')}>
           Strikes expire after {meta.rules.strikeWindowDays} days. {meta.rules.strikesToSuspend} strikes pause your account for {meta.rules.suspensionDays} days.
         </p>
       </section>
 
-      <section className="space-y-5 rounded-3xl border border-line bg-white p-6">
-        <h2 className="text-lg font-bold">Work preferences</h2>
+      <section className="space-y-5 rounded-3xl border border-line bg-white p-5 sm:p-6">
+        <h2 className="text-lg font-bold">Your details</h2>
         <div>
-          <div className="label">Kinds of work you do</div>
+          <div className="label">You are</div>
+          <GenderPick label="You are" value={gender} onChange={setGender} />
+          <p className="mt-1.5 text-xs text-slate-500">The business sees this when you book or apply.</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="upi">
+              UPI ID
+            </label>
+            <input id="upi" className="field" value={upi} onChange={(e) => setUpi(e.target.value.trim())} placeholder="name@bank" />
+          </div>
+          <div>
+            <label className="label" htmlFor="emergency">
+              Emergency contact
+            </label>
+            <input id="emergency" className="field" inputMode="numeric" value={emergency} onChange={(e) => setEmergency(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="Used only if you press SOS" />
+            {emergency && !validMobile(emergency) && <p className="mt-1 text-sm text-sindoor-600">Enter the full 10-digit mobile number, or SOS cannot text it.</p>}
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-5 rounded-3xl border border-line bg-white p-5 sm:p-6">
+        <h2 className="text-lg font-bold">Work you want</h2>
+        <div>
+          <div className="mb-1.5 flex items-center justify-between gap-3">
+            <div className="label !mb-0">Kinds of work</div>
+            <button onClick={() => setAllSkills(!allSkills)} aria-expanded={allSkills} className="min-h-9 px-1 text-sm font-semibold text-neel-600 sm:hidden">
+              {allSkills ? 'Done' : skills.length ? 'Change' : 'Choose'}
+            </button>
+          </div>
           <div className="flex flex-wrap gap-2">
             {meta.categories.map((c) => {
               const Icon = CATEGORY_ICON[c.id];
               const on = skills.includes(c.id);
               return (
-                <button key={c.id} onClick={() => setSkills(on ? skills.filter((s) => s !== c.id) : [...skills, c.id])} className={clsx('chip', on && 'chip-on')} aria-pressed={on}>
+                <button key={c.id} onClick={() => setSkills(on ? skills.filter((s) => s !== c.id) : [...skills, c.id])} className={clsx('chip', on && 'chip-on', !on && !allSkills && 'max-sm:!hidden')} aria-pressed={on}>
                   {Icon && <Icon className="h-4 w-4" aria-hidden />}
                   {c.short}
                 </button>
@@ -188,35 +230,15 @@ export default function WorkerProfile() {
             })}
           </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="label" htmlFor="radius">
-              How far you will travel: {radius} km
-            </label>
-            <input id="radius" type="range" min={2} max={50} value={radius} onChange={(e) => setRadius(Number(e.target.value))} className="w-full accent-neel-600" />
-          </div>
-          <div>
-            <label className="label" htmlFor="upi">
-              UPI ID for payouts
-            </label>
-            <input id="upi" className="field" value={upi} onChange={(e) => setUpi(e.target.value.trim())} placeholder="name@bank" />
-          </div>
-          <div>
-            <label className="label" htmlFor="emergency">
-              Emergency contact number
-            </label>
-            <input id="emergency" className="field" inputMode="numeric" value={emergency} onChange={(e) => setEmergency(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="Used only if you press SOS" />
-            {emergency && !validMobile(emergency) && <p className="mt-1 text-sm text-sindoor-600">Enter the full 10-digit mobile number, or SOS cannot text it.</p>}
-          </div>
-          <div>
-            <div className="label">You are</div>
-            <GenderPick label="You are" value={gender} onChange={setGender} />
-            <p className="mt-1.5 text-xs text-slate-500">Used only for shifts that have separate spots for men and women.</p>
-          </div>
+        <div className="sm:max-w-md">
+          <label className="label" htmlFor="radius">
+            How far you will travel: {radius} km
+          </label>
+          <input id="radius" type="range" min={2} max={50} value={radius} onChange={(e) => setRadius(Number(e.target.value))} className="w-full accent-neel-600" />
         </div>
       </section>
 
-      <section className="space-y-4 rounded-3xl border border-line bg-white p-6">
+      <section className="space-y-4 rounded-3xl border border-line bg-white p-5 sm:p-6">
         <div className="flex items-center justify-between gap-4">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-bold">
@@ -249,8 +271,8 @@ export default function WorkerProfile() {
             </div>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-mist p-4 text-sm">
-          <span className="flex-1">
+        <div className="flex flex-col items-start gap-3 rounded-2xl bg-mist p-4 text-sm sm:flex-row sm:items-center">
+          <span className="sm:flex-1">
             {perm === 'granted' ? 'Browser notifications are on for this device.' : perm === 'denied' ? 'Browser notifications are blocked. Allow them in your browser settings for this site.' : 'Turn on browser notifications so alerts reach you even when this tab is in the background.'}
           </span>
           {perm === 'default' && (
@@ -262,8 +284,8 @@ export default function WorkerProfile() {
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button size="lg" onClick={save} loading={busy}>
-          Save preferences
+        <Button size="lg" className="max-sm:w-full" onClick={save} loading={busy}>
+          Save my profile
         </Button>
         <Link to="/notifications" className="font-semibold text-neel-600 hover:underline">
           See all alerts
@@ -275,7 +297,7 @@ export default function WorkerProfile() {
 
 function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
   return (
-    <div className="rounded-2xl border border-line bg-white p-4">
+    <div className="rounded-2xl border border-line bg-white p-3.5 sm:p-4">
       <div className="text-sm text-slate-500">{label}</div>
       <div className={clsx('num mt-1 font-display text-2xl font-bold', warn && 'text-sindoor-500')}>{value}</div>
     </div>

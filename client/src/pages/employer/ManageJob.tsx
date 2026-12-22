@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
-import { AlertTriangle, BadgeCheck, CheckCircle2, ChevronLeft, MapPin, MessageCircle, Navigation, Phone, Play, Radar, Repeat, Siren, UserCheck, UserX, Clock, IndianRupee, KeyRound } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, CheckCircle2, ChevronLeft, MapPin, MessageCircle, Navigation, Phone, Play, Radar, Repeat, Siren, UserCheck, UserX, Clock, IndianRupee, KeyRound, Users } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { emit, useSocketEvent, useWatchJob } from '../../lib/socket';
 import { useNow, fmtKm, TRAVEL_BY } from '../../lib/geo';
 import { inr, whenLabel, STATUS_LABEL, STATUS_TONE, timeFmt, relTime, untilLabel } from '../../lib/format';
-import { crewText, workLine } from '../../lib/work';
+import { crewText, GENDERS, listNames, workLine } from '../../lib/work';
+import { addMoney, askForMoney } from '../../lib/money';
 import { startCall } from '../../lib/call';
 import { TravelTag, travelStage } from '../../components/TravelTag';
 import { Avatar, Badge, Button, Empty, Modal, PageLoader, RatingInline, ReliabilityMeter, Segmented, TierBadge, Toggle } from '../../components/ui';
@@ -18,6 +19,35 @@ import type { Booking, DispatchState, Job, LatLng, LivePos } from '../../lib/typ
 
 const TEAM = ['confirmed', 'on_the_way', 'arrived', 'checked_in', 'completed', 'no_show'];
 const APPLICANTS = ['applied', 'standby'];
+const genderName = (b: Booking) => GENDERS.find(([id]) => id === b.gender)?.[1];
+
+// Friends who come together sit in one box, which says who brought whom
+function GroupBox({ list, action, children }: { list: Booking[]; action?: ReactNode; children: ReactNode }) {
+  const g = list[0].group!;
+  const all = [{ name: list[0].worker!.name, status: list[0].status, lead: g.lead }, ...g.mates];
+  const lead = all.find((m) => m.lead);
+  const names = listNames(all.filter((m) => m !== lead).map((m) => m.name));
+  // the rest of the group is in the other list
+  const here = APPLICANTS.includes(list[0].status);
+  const away = listNames(g.mates.filter((m) => APPLICANTS.includes(m.status) !== here).map((m) => m.name));
+  const many = g.mates.filter((m) => APPLICANTS.includes(m.status) !== here).length > 1;
+  return (
+    <div className="rounded-3xl border border-neel-200 bg-neel-50 p-2" role="group" aria-label={`Group of ${all.length}`}>
+      <div className="flex flex-wrap items-center gap-3 px-2 pb-3 pt-2">
+        <Users className="h-5 w-5 shrink-0 text-neel-600" aria-hidden />
+        <div className="min-w-[12rem] flex-1">
+          <p className="font-bold">Group of {all.length}, coming together</p>
+          <p className="text-sm text-slate-600">
+            {lead ? `${lead.name} brought ${names}.` : `${names} know each other.`}
+            {away && (here ? ` ${away} ${many ? 'are' : 'is'} already in your team.` : ` ${away} still ${many ? 'need' : 'needs'} your yes in Applicants.`)}
+          </p>
+        </div>
+        {action}
+      </div>
+      <div className="space-y-2">{children}</div>
+    </div>
+  );
+}
 
 export default function ManageJob() {
   const { id } = useParams();
@@ -80,12 +110,13 @@ export default function ManageJob() {
       if (ok) toast({ title: ok, tone: 'green' });
       load();
     } catch (e) {
-      toast({ title: 'That did not work', body: errMsg(e), tone: 'red' });
+      if (!askForMoney(e, { label: 'Continue', run: () => act(key, fn, ok) })) toast({ title: 'That did not work', body: errMsg(e), tone: 'red' });
     } finally {
       setBusy(null);
     }
   };
 
+  const findUrgently = () => act('urgent', () => api.post(`/jobs/${job.id}/urgent-fill`, { needed: job.slotsLeft }), 'Urgent search started');
   const closeShift = () =>
     act('close', async () => {
       const r = await api.post<{ workers: number; total: number; fee: number }>(`/jobs/${job.id}/close`);
@@ -95,11 +126,9 @@ export default function ManageJob() {
   const confirmBest = () =>
     act('best', async () => {
       const r = await api.post<{ confirmed: number; names: string[]; short: number }>(`/jobs/${job.id}/confirm-best`);
-      toast({
-        title: `${r.confirmed} worker${r.confirmed > 1 ? 's' : ''} confirmed`,
-        body: r.short ? `Add ${inr(r.short)} to your wallet to confirm the rest.` : r.names.join(', '),
-        tone: r.short ? 'amber' : 'green',
-      });
+      const done = `${r.confirmed} worker${r.confirmed > 1 ? 's' : ''} confirmed`;
+      toast({ title: done, body: r.names.join(', '), tone: 'green' });
+      if (r.short) addMoney({ short: r.short, text: `${done}. There is not enough money in your wallet for the rest. Please add ${inr(r.short)} to confirm them too.`, then: { label: 'Confirm the rest', run: confirmBest } });
       setTab('team');
     });
 
@@ -142,6 +171,31 @@ export default function ManageJob() {
   const toPay = working.reduce((s, b) => s + job.pay + (b.bonus || 0), 0);
   const codeOpen = open && job.startAt - now <= meta.rules.checkInOpensHours * 3600000;
   const canConfirm = open && Math.min(job.slotsLeft, applicants.length);
+  // One entry per worker, or per group where friends come together
+  const byGroup = (list: Booking[], card: (b: Booking) => ReactNode) =>
+    list.map((b) => {
+      const g = b.group;
+      if (!g) return card(b);
+      const mates = list.filter((x) => x.group?.id === g.id);
+      if (mates[0] !== b) return null; // already shown with the first of them
+      const waiting = mates.filter((x) => APPLICANTS.includes(x.status)).length;
+      return (
+        <GroupBox
+          key={g.id}
+          list={mates}
+          action={
+            open && waiting > 1 ? (
+              <Button size="sm" variant="success" className="max-sm:w-full" onClick={() => act(`grp-${g.id}`, () => api.post(`/bookings/${b.id}/accept-group`), `All ${waiting} confirmed. ${inr(job.pay * waiting)} locked for them.`)} loading={busy === `grp-${g.id}`}>
+                <UserCheck className="h-4 w-4" />
+                Confirm all {waiting}
+              </Button>
+            ) : undefined
+          }
+        >
+          {mates.map(card)}
+        </GroupBox>
+      );
+    });
   const bestButton = canConfirm ? (
     <Button variant="success" onClick={confirmBest} loading={busy === 'best'}>
       <UserCheck className="h-4 w-4" />
@@ -200,7 +254,7 @@ export default function ManageJob() {
             )}
             {open && job.holds?.map((h) => (
               <p key={h.name + h.until} className="mt-1.5 text-sm text-slate-600">
-                1 spot is kept for a friend of {h.name} until {timeFmt(h.until)}.
+                {h.spots > 1 ? `${h.spots} spots are kept for friends` : '1 spot is kept for a friend'} of {h.name} until {timeFmt(h.until)}.
               </p>
             ))}
           </div>
@@ -226,7 +280,7 @@ export default function ManageJob() {
           {open && (
             <div className="mt-4 flex flex-wrap gap-2">
               {job.slotsLeft > 0 && !searching && (
-                <Button variant="danger" size="sm" onClick={() => act('urgent', () => api.post(`/jobs/${job.id}/urgent-fill`, { needed: job.slotsLeft }), 'Urgent search started')} loading={busy === 'urgent'}>
+                <Button variant="danger" size="sm" onClick={findUrgently} loading={busy === 'urgent'}>
                   <Siren className="h-4 w-4" />
                   Find {job.slotsLeft} worker{job.slotsLeft > 1 ? 's' : ''} urgently
                 </Button>
@@ -257,7 +311,7 @@ export default function ManageJob() {
         </div>
       </section>
 
-      {showRadar && dispatch && <DispatchPanel d={dispatch} job={job} now={now} />}
+      {showRadar && dispatch && <DispatchPanel d={dispatch} job={job} now={now} onAddMoney={open && job.slotsLeft > 0 ? findUrgently : undefined} />}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented
@@ -280,7 +334,7 @@ export default function ManageJob() {
       {tab === 'team' && (
         <section className="space-y-3">
           {team.length === 0 && <Empty title="No one confirmed yet" body={applicants.length ? `${applicants.length} worker${applicants.length > 1 ? 's are' : ' is'} waiting for your yes.` : 'Nearby workers have been told. They appear here as soon as they book.'} action={bestButton} />}
-          {team.map((b) => {
+          {byGroup(team, (b) => {
             const w = b.worker!;
             const neverWorked = b.status === 'arrived' && now > job.endAt;
             const canNoShow = (['confirmed', 'on_the_way'].includes(b.status) && now >= job.startAt + 15 * 60000) || neverWorked;
@@ -291,10 +345,10 @@ export default function ManageJob() {
                   <div className="min-w-[12rem] flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold">{w.name}</span>
+                      {genderName(b) && <Badge>{genderName(b)}</Badge>}
                       <TierBadge tier={w.tier} />
                       <Badge tone={STATUS_TONE[b.status]}>{STATUS_LABEL[b.status]}</Badge>
                       {b.isReplacement && <Badge tone="red">Replacement</Badge>}
-                      {b.pair && <Badge>With {b.pair.name}</Badge>}
                     </div>
                     <div className="mt-0.5 text-sm text-slate-600">
                       <WorkerLine b={b} eta={etaOf(b)} />
@@ -381,7 +435,7 @@ export default function ManageJob() {
               {bestButton}
             </div>
           )}
-          {applicants.map((b) => {
+          {byGroup(applicants, (b) => {
             const w = b.worker!;
             return (
               <article key={b.id} className="rounded-2xl border border-line bg-white p-4">
@@ -391,9 +445,9 @@ export default function ManageJob() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold">{w.name}</span>
                       {w.verified && <BadgeCheck className="h-4 w-4 text-neel-500" aria-label="ID verified" />}
+                      {genderName(b) && <Badge>{genderName(b)}</Badge>}
                       <TierBadge tier={w.tier} />
                       {b.status === 'standby' && <Badge tone="amber">Standby</Badge>}
-                      {b.pair && <Badge>With {b.pair.name}</Badge>}
                       <Badge tone={b.score >= 75 ? 'green' : b.score >= 55 ? 'amber' : 'neutral'}>{b.score}% match</Badge>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
@@ -415,16 +469,16 @@ export default function ManageJob() {
                   </div>
                   {open && (
                     <div className="flex w-full gap-2 sm:w-auto sm:flex-col">
-                      <Button size="sm" variant="success" className="flex-1" onClick={() => act(`acc-${b.id}`, () => api.post(`/bookings/${b.id}/accept`), `${w.name} confirmed. ${inr(job.pay)} locked for them.`)} loading={busy === `acc-${b.id}`}>
+                      <Button size="sm" variant="success" className="flex-1 sm:flex-none" onClick={() => act(`acc-${b.id}`, () => api.post(`/bookings/${b.id}/accept`), `${w.name} confirmed. ${inr(job.pay)} locked for them.`)} loading={busy === `acc-${b.id}`}>
                         <UserCheck className="h-4 w-4" />
                         Confirm
                       </Button>
                       {b.status !== 'standby' && job.standbySlots > 0 && (
-                        <Button size="sm" variant="outline" className="flex-1" onClick={() => act(`sb-${b.id}`, () => api.post(`/bookings/${b.id}/standby`), `${w.name} is on standby`)} loading={busy === `sb-${b.id}`}>
+                        <Button size="sm" variant="outline" className="flex-1 sm:flex-none" onClick={() => act(`sb-${b.id}`, () => api.post(`/bookings/${b.id}/standby`), `${w.name} is on standby`)} loading={busy === `sb-${b.id}`}>
                           Standby
                         </Button>
                       )}
-                      <Button size="sm" variant="ghost" className="flex-1" onClick={() => act(`rej-${b.id}`, () => api.post(`/bookings/${b.id}/reject`))} loading={busy === `rej-${b.id}`}>
+                      <Button size="sm" variant="ghost" className="flex-1 sm:flex-none" onClick={() => act(`rej-${b.id}`, () => api.post(`/bookings/${b.id}/reject`))} loading={busy === `rej-${b.id}`}>
                         Decline
                       </Button>
                     </div>
@@ -467,6 +521,7 @@ export default function ManageJob() {
                 <Avatar name={b.worker!.name} size={36} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold">{b.worker!.name}</div>
+                  {b.group && <div className="text-xs text-slate-500">Group with {listNames(b.group.mates.map((m) => m.name))}</div>}
                   <div className="text-sm text-slate-600">{b.status === 'arrived' ? 'At the venue, waiting for the code' : `${fmtKm(live[b.id]?.distanceKm ?? b.distanceLeftKm)} away`}</div>
                   {b.travelMode && (
                     <div className="mt-1.5">
@@ -598,7 +653,7 @@ function WorkerLine({ b, eta }: { b: Booking; eta?: number }) {
   }
 }
 
-function DispatchPanel({ d, job, now }: { d: DispatchState; job: Job; now: number }) {
+function DispatchPanel({ d, job, now, onAddMoney }: { d: DispatchState; job: Job; now: number; onAddMoney?: () => void }) {
   const searching = d.status === 'searching';
   const ringRadius = d.rings[d.ring] ?? d.radiusKm;
   return (
@@ -619,15 +674,22 @@ function DispatchPanel({ d, job, now }: { d: DispatchState; job: Job; now: numbe
         <div className="p-5">
           <div className="flex items-center gap-2">
             <Radar className={clsx('h-5 w-5', searching ? 'animate-spin text-sindoor-500 [animation-duration:3s]' : 'text-mehendi-500')} />
-            <h2 className="text-lg font-bold">{searching ? 'Finding a replacement' : d.status === 'matched' ? 'Replacement found' : d.status === 'failed' ? 'No one available right now' : 'Search stopped'}</h2>
+            <h2 className="text-lg font-bold">{searching ? 'Finding a replacement' : d.status === 'matched' ? 'Replacement found' : d.status === 'failed' ? 'No one available right now' : d.status === 'paused' ? 'Search paused' : 'Search stopped'}</h2>
           </div>
           <p className="mt-1 text-sm text-slate-600">
             {searching
               ? `Round ${d.ring + 1} of ${d.rings.length}: offering this shift to online workers within ${ringRadius} km, with a ${inr(d.bonus)} urgent bonus on top of the pay.`
               : d.status === 'matched'
                 ? `${d.matched.map((m) => m.name).join(', ')} accepted in ${Math.max(1, Math.round(((d.matched[d.matched.length - 1]?.at || now) - d.startedAt) / 1000))} seconds.`
-                : 'We have added sorry credit to your wallet. You can try again or raise the pay.'}
+                : d.status === 'paused'
+                  ? `There is not enough money in your wallet for one more worker. Please add ${inr(d.short || 0)} and the search carries on.`
+                  : 'We have added sorry credit to your wallet. You can try again or raise the pay.'}
           </p>
+          {d.status === 'paused' && onAddMoney && (
+            <Button size="sm" className="mt-3" onClick={onAddMoney}>
+              Add money and search again
+            </Button>
+          )}
           <div className="mt-4 grid grid-cols-4 gap-2 text-center">
             <MiniStat label="Notified" value={d.notified} />
             <MiniStat label="Deciding" value={d.pending} />

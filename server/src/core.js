@@ -47,9 +47,10 @@ export function logEvent(type, text, meta = {}) {
 }
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, extra) {
     super(message);
     this.status = status;
+    this.extra = extra; // sent along with the message, for example how much money is missing
   }
 }
 

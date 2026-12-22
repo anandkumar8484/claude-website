@@ -5,13 +5,13 @@ import { CATEGORIES, CITIES, PLANS, TIERS, RULES, suggestPay, fillOutlook, neare
 import { HttpError, logEvent, notify } from '../core.js';
 import { ah, auth, authOptional, requireRole, num } from '../http.js';
 import { haversineKm } from '../geo.js';
-import { jobView, publicUser, LIVE_STATES, CONFIRMED_STATES } from '../services/views.js';
+import { groupView, jobView, publicUser, LIVE_STATES, CONFIRMED_STATES } from '../services/views.js';
 import { applyToJob, cancelJob, closeShift, confirmBest, emitJobUpdate, fmtWhen } from '../services/shifts.js';
-import { startDispatch, latestDispatchFor, dispatchView } from '../services/dispatch.js';
-import { chargeToPlatform } from '../services/wallet.js';
+import { activeDispatchFor, startDispatch, latestDispatchFor, dispatchView } from '../services/dispatch.js';
+import { chargeToPlatform, needMoney, shiftCost } from '../services/wallet.js';
 import { alertWorkersForJob } from '../services/alerts.js';
 import { botsApplyToJob } from '../services/bots.js';
-import { fits, holdsOn, partnerOf } from '../services/spots.js';
+import { fits, genderOf, holdsOn, openSpots } from '../services/spots.js';
 
 const r = Router();
 const fail = (s, m) => {
@@ -43,6 +43,7 @@ r.get('/meta', (_req, res) => {
       sorryCredit: RULES.sorryCredit,
       undoMinutes: RULES.undoMinutes,
       friends: RULES.friends,
+      topUp: RULES.topUp,
       checkInOpensHours: RULES.checkInOpensHours,
       autoCompleteHours: RULES.autoCompleteHours,
       arrivedOnlyHours: RULES.arrivedOnlyHours,
@@ -134,8 +135,7 @@ r.get(
 function ownerBooking(b) {
   const w = getUser(b.workerId);
   const { route, friend, friendOf, ...rest } = b;
-  const partner = partnerOf(b);
-  return { ...rest, pair: partner ? { name: getUser(partner.workerId)?.name, status: partner.status } : null, hasRoute: !!route, route: route ? { points: route.points, distanceKm: route.distanceKm, durationMin: route.durationMin } : null, worker: publicUser(w, { withReviews: true }) };
+  return { ...rest, group: groupView(b), gender: genderOf(w), hasRoute: !!route, route: route ? { points: route.points, distanceKm: route.distanceKm, durationMin: route.durationMin } : null, worker: publicUser(w, { withReviews: true }) };
 }
 
 r.get(
@@ -205,6 +205,8 @@ r.post(
     const invited = last && last.employerId === e.id ? bookingsForJob(last.id).filter((x) => x.status === 'completed' && fits(getUser(x.workerId), { split })).map((x) => x.workerId) : [];
 
     const urgent = !!b.urgent;
+    // the money for the whole team has to be there, so every worker who books is sure to be paid
+    needMoney(e, shiftCost({ pay }, e) * slots + (b.boosted ? RULES.boostFee : 0) + (urgent ? plan.urgentFee : 0), `post this shift for ${slots} worker${slots > 1 ? 's' : ''}`);
     const job = {
       id: uid('job'),
       employerId: e.id,
@@ -298,7 +300,14 @@ r.post(
   ah((req, res) => {
     const job = ownJob(req);
     if (!['open', 'filled'].includes(job.status)) fail(409, 'This shift is closed.');
-    const d = startDispatch(job, { reason: 'urgent', needed: Math.max(1, num(req.body.needed, 1)) });
+    const needed = Math.max(1, Math.round(num(req.body.needed, 1)));
+    // carry on a search that was paused for money: its fee was already paid or waived
+    const last = latestDispatchFor(job.id);
+    const paused = last?.status === 'paused' && last;
+    const emp = getUser(job.employerId);
+    const spots = Math.min(paused ? Math.max(needed, paused.needed) : needed, openSpots(job));
+    if (spots > 0 && !activeDispatchFor(job.id)) needMoney(emp, shiftCost(job, emp) * spots + (paused ? 0 : PLANS[emp.business?.plan || 'free'].urgentFee), 'start the urgent search');
+    const d = startDispatch(job, paused ? { reason: paused.reason, needed: spots, fundedBonus: paused.fundedBonus, waiveFee: paused.waiveFee, resumed: true } : { reason: 'urgent', needed });
     if (!d) fail(409, holdsOn(job).length ? 'The open spot is being kept for a worker’s friend for a few minutes.' : 'All slots are already filled.');
     res.json({ dispatch: dispatchView(d) });
   }),
@@ -334,7 +343,7 @@ r.post(
   ah((req, res) => {
     const job = getJob(req.params.id);
     if (!job) fail(404, 'Shift not found.');
-    const b = applyToJob(req.user, job, req.body?.note, { withFriend: !!req.body?.withFriend, friendCode: String(req.body?.friendCode || '') });
+    const b = applyToJob(req.user, job, req.body?.note, { friends: Math.round(num(req.body?.friends, 0)), friendCode: String(req.body?.friendCode || '') });
     res.json({ booking: { id: b.id, status: b.status }, job: jobView(job, req.user) });
   }),
 );

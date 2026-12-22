@@ -21,6 +21,7 @@ import { api } from '../lib/api';
 import { chime, alertSound } from '../lib/sound';
 import { inr } from '../lib/format';
 import { Avatar, Logo, TierBadge, Toggle } from './ui';
+import { AddMoney } from './AddMoney';
 import { OfferModal } from './OfferModal';
 import { CallManager } from './CallManager';
 import type { AppNotification, Message, Offer, Wallet as WalletT, Role, Conversation } from '../lib/types';
@@ -253,6 +254,7 @@ export function AppShell() {
 
       <RealtimeBridge />
       <OfferModal />
+      {user.role === 'employer' && <AddMoney />}
       <CallManager />
     </div>
   );

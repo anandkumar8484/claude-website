@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { AlertTriangle, ChevronRight, FlaskConical, MapPin, Navigation, Plus, Repeat, UserX, Users } from 'lucide-react';
+import { AlertTriangle, ChevronRight, FlaskConical, MapPin, Navigation, Plus, Repeat, UserX, Users, Wallet } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
+import { addMoney, askForMoney } from '../../lib/money';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { useSocketEvent } from '../../lib/socket';
@@ -22,6 +23,9 @@ interface Stats {
   atRisk: number;
   live: { id: string; status: BookingStatus; eta?: number; travelMode?: string; jobId: string; jobTitle: string; startAt: number; worker: { id: string; name: string } }[];
 }
+
+// Below this a business can hardly pay for one more worker
+const LOW_WALLET = 500;
 
 export default function Dashboard() {
   const user = useAuth((s) => s.user)!;
@@ -52,7 +56,7 @@ export default function Dashboard() {
       });
       nav(`/e/jobs/${r.jobId}${type === 'tracking' ? '?tab=map' : ''}`);
     } catch (e) {
-      toast({ title: 'Demo failed', body: errMsg(e), tone: 'red' });
+      if (!askForMoney(e, { label: 'Start the demo', run: () => scenario(type) })) toast({ title: 'Demo failed', body: errMsg(e), tone: 'red' });
     } finally {
       setBusy(null);
     }
@@ -67,7 +71,7 @@ export default function Dashboard() {
         <div>
           <h1 className="text-3xl font-extrabold md:text-4xl">{user.business?.name || user.name}</h1>
           <p className="mt-1 text-slate-600">
-            {user.planInfo?.name} plan, {pct(user.planInfo?.feePct ?? 0)} service fee. Wallet {inr(user.wallet.balance)}, {inr(user.wallet.escrow)} held for upcoming shifts.
+            {user.planInfo?.name} plan, {pct(user.planInfo?.feePct ?? 0)} service fee. Wallet {inr(Math.max(0, user.wallet.balance))}, {inr(user.wallet.escrow)} held for upcoming shifts.
           </p>
         </div>
         <Link to="/e/post" className="inline-flex h-12 items-center gap-2 rounded-xl bg-haldi-400 px-5 font-bold text-ink hover:bg-haldi-300">
@@ -82,6 +86,18 @@ export default function Dashboard() {
         <Stat label="Workers confirmed" value={stats.confirmedUpcoming} hint={`${stats.hired} shifts completed so far`} />
         <Stat label="Spent this month" value={inr(stats.spentThisMonth)} hint="Wages and fees" />
       </div>
+
+      {user.wallet.balance < LOW_WALLET && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-haldi-50 p-4">
+          <Wallet className="h-5 w-5 shrink-0 text-haldi-600" aria-hidden />
+          <p className="min-w-0 flex-1 basis-56 text-sm">
+            <span className="font-bold">{user.wallet.balance > 0 ? `Your wallet has ${inr(user.wallet.balance)} left.` : 'Your wallet is empty.'}</span> Please add money for your next shift, so workers can book it.
+          </p>
+          <Button size="sm" onClick={() => addMoney()}>
+            Add money
+          </Button>
+        </div>
+      )}
 
       {stats.atRisk > 0 && (
         <div className="flex items-start gap-3 rounded-2xl border border-sindoor-100 bg-sindoor-50 p-4 text-sindoor-600">

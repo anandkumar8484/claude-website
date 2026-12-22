@@ -272,7 +272,7 @@ export default function Research() {
                 ['Employer subscriptions', 'Pro ₹499 and Business ₹1,999 a month, for more posts, lower fees and free urgent fills.'],
                 ['Urgent replacement fee', '₹79 on Starter, ₹29 on Pro, free on Business. Waived when a worker caused the problem.'],
                 ['Featured boost', '₹99 to put a shift on top of the feed and alert more workers.'],
-                ['Instant withdrawal fee', 'Shift pay goes to UPI free. Taking other wallet money out instantly costs ₹5, or nothing the next day.'],
+                ['Instant withdrawal fee', 'Shift pay lands in the wallet. Sending it to UPI costs ₹5 to get it at once, or nothing the next day. Always free for Platinum.'],
                 ['Next: services on top', 'Background checks, uniforms and kits for caterers, micro-insurance per shift, training certificates and bulk contracts with banquet chains.'],
               ].map(([t, b]) => (
                 <div key={t} className="rounded-2xl bg-white p-5">

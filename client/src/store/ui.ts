@@ -10,7 +10,17 @@ export interface Toast {
   link?: string | null;
 }
 
+/** What the "Add money" box is opened for. Empty when the business just wants to add money. */
+export interface MoneyAsk {
+  short?: number;
+  text?: string;
+  /** what the business was doing, to carry on with afterwards */
+  then?: { label: string; run: () => void };
+}
+
 interface UIState {
+  money: MoneyAsk | null;
+  setMoney: (m: MoneyAsk | null) => void;
   toasts: Toast[];
   unread: number;
   chatUnread: number;
@@ -32,6 +42,8 @@ export const useUI = create<UIState>((set, get) => ({
   chatUnread: 0,
   activeConvo: null,
   offer: null,
+  money: null,
+  setMoney: (money) => set({ money }),
   toast(t) {
     const id = seq++;
     set({ toasts: [...get().toasts.slice(-3), { id, ...t }] });

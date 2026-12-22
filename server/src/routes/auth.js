@@ -114,9 +114,10 @@ r.put(
       if (age < RULES.minAge) fail(400, `You must be ${RULES.minAge} or older to take shifts. This keeps everyone legally safe.`);
       const skills = (b.skills || []).filter((s) => CATEGORIES.some((c) => c.id === s));
       if (!skills.length) fail(400, 'Pick at least one kind of work.');
+      if (!GENDERS.includes(b.gender)) fail(400, 'Choose Man, Woman or Other.');
       u.profile = {
         age,
-        gender: GENDERS.includes(b.gender) ? b.gender : null,
+        gender: b.gender,
         student: !!b.student,
         college: b.student ? String(b.college || '').slice(0, 80) : null,
         skills,
@@ -126,7 +127,6 @@ r.put(
         upi: String(b.upi || '').slice(0, 60),
         idType: b.idType || 'Aadhaar (DigiLocker)',
         verification: 'pending',
-        autoPayout: true,
         emergencyContact: String(b.emergencyContact || '').slice(0, 20),
       };
       u.alerts = { enabled: true, categories: skills, radiusKm: u.profile.radiusKm, minPay: 0 };
@@ -180,7 +180,6 @@ r.patch(
       if (p.radiusKm) u.profile.radiusKm = Math.min(50, Math.max(2, num(p.radiusKm, 10)));
       if (p.bio !== undefined) u.profile.bio = String(p.bio).slice(0, 280);
       if (p.upi !== undefined) u.profile.upi = String(p.upi).slice(0, 60);
-      if (p.autoPayout !== undefined) u.profile.autoPayout = !!p.autoPayout;
       if (p.emergencyContact !== undefined) u.profile.emergencyContact = String(p.emergencyContact).replace(/\D/g, '').slice(0, 10);
       if (p.college !== undefined) u.profile.college = String(p.college).slice(0, 80);
     }

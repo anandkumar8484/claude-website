@@ -14,7 +14,7 @@ import { HttpError, emitTo, emitAdmin, notify, logEvent } from '../core.js';
 import { haversineKm, etaMinutes } from '../geo.js';
 import { matchScore, isSuspended, statsOf } from './reliability.js';
 import { confirmBooking, newBooking, fmtTime } from './shifts.js';
-import { chargeToPlatform, payFromPlatform } from './wallet.js';
+import { chargeToPlatform, needMoney, payFromPlatform, shiftCost, shortBy } from './wallet.js';
 import { LIVE_STATES } from './views.js';
 import { onBotOffer, startBotJourney } from './bots.js';
 import { genderOf, openSpots, roomFor } from './spots.js';
@@ -39,6 +39,7 @@ export function dispatchView(d) {
     matched: d.matched,
     notified: d.offers.length,
     declined: d.offers.filter((o) => o.status === 'declined').length,
+    short: d.short || 0,
     pending: d.offers.filter((o) => o.status === 'pending').length,
     offers: d.offers.slice(-24).map((o) => ({ workerId: o.workerId, name: o.name, status: o.status, distanceKm: o.distanceKm, lat: o.lat, lng: o.lng })),
     log: d.log.slice(-10),
@@ -57,7 +58,7 @@ export const getDispatch = (id) => db.dispatches.find((d) => d.id === id);
 export const activeDispatchFor = (jobId) => db.dispatches.find((d) => d.jobId === jobId && d.status === 'searching');
 export const latestDispatchFor = (jobId) => [...db.dispatches].reverse().find((d) => d.jobId === jobId);
 
-export function startDispatch(job, { reason = 'urgent', needed = 1, fundedBonus = 0, waiveFee = false, force = [], exclusive = false } = {}) {
+export function startDispatch(job, { reason = 'urgent', needed = 1, fundedBonus = 0, waiveFee = false, resumed = false, force = [], exclusive = false } = {}) {
   const employer = getUser(job.employerId);
   needed = Math.min(needed, openSpots(job));
   if (needed <= 0) return null;
@@ -66,7 +67,7 @@ export function startDispatch(job, { reason = 'urgent', needed = 1, fundedBonus 
   for (const b of bookingsForJob(job.id).filter((x) => x.status === 'standby')) {
     if (needed <= 0) break;
     try {
-      confirmBooking(b, job, { source: 'standby', allowNegative: true });
+      confirmBooking(b, job, { source: 'standby' });
       needed -= 1;
       notify(employer.id, {
         type: 'dispatch',
@@ -91,9 +92,12 @@ export function startDispatch(job, { reason = 'urgent', needed = 1, fundedBonus 
     emitDispatch(d);
     return d;
   }
-  if (!waiveFee) {
+  if (!waiveFee && !resumed) {
     const fee = PLANS[employer.business?.plan || 'free'].urgentFee;
-    if (fee) chargeToPlatform(employer, 'urgent_fee', fee, { jobId: job.id, note: 'Urgent fill' });
+    if (fee) {
+      needMoney(employer, fee, 'start the urgent search');
+      chargeToPlatform(employer, 'urgent_fee', fee, { jobId: job.id, note: 'Urgent fill' });
+    }
   }
   d = {
     id: uid('dsp'),
@@ -201,11 +205,30 @@ function sendOffer(d, job, c) {
   }
 }
 
+// The wallet cannot pay one more worker, so nobody is offered a shift that has no money behind it
+function pausedForMoney(d, job) {
+  const employer = getUser(d.employerId);
+  const cost = shiftCost(job, employer);
+  if (!shortBy(employer, cost)) return false;
+  d.short = shortBy(employer, cost * Math.max(1, d.needed));
+  d.log.push({ at: Date.now(), text: 'Paused: there is not enough money in the wallet' });
+  notify(employer.id, {
+    type: 'dispatch',
+    priority: 'high',
+    title: `Urgent search paused: ${job.title}`,
+    body: `There is not enough money in your wallet for one more worker. Please add ₹${d.short.toLocaleString('en-IN')} and start the search again.`,
+    link: `/e/jobs/${job.id}`,
+  });
+  finish(d, 'paused');
+  return true;
+}
+
 function nextRing(id) {
   const d = getDispatch(id);
   if (!d || d.status !== 'searching') return;
   const job = getJob(d.jobId);
   if (!job || ['cancelled', 'completed'].includes(job.status)) return finish(d, 'cancelled');
+  if (pausedForMoney(d, job)) return;
   // offers from earlier rings stay valid until their own countdown ends
   for (const o of d.offers) {
     if (o.status === 'pending' && o.expiresAt < Date.now()) {
@@ -293,11 +316,12 @@ export function acceptOffer(dispatchId, worker) {
   if (o.status !== 'pending' || o.expiresAt < Date.now()) fail(410, 'This offer has expired.');
   const job = getJob(d.jobId);
   if (roomFor(worker, job) <= 0) fail(409, 'Sorry, this spot was just taken by someone else.');
+  if (pausedForMoney(d, job)) fail(409, 'Sorry, the business has paused this search. Your record is not affected.');
   let b = db.bookings.find((x) => x.jobId === job.id && x.workerId === worker.id && ['applied', 'standby'].includes(x.status));
   if (!b) b = newBooking(job, worker, { status: 'applied' });
   b.isReplacement = d.reason !== 'urgent';
   b.dispatchId = d.id;
-  confirmBooking(b, job, { bonus: d.bonus, source: 'dispatch', allowNegative: true });
+  confirmBooking(b, job, { bonus: d.bonus, source: 'dispatch' });
   o.status = 'accepted';
   d.matched.push({ workerId: worker.id, name: worker.name, bookingId: b.id, at: Date.now(), distanceKm: o.distanceKm });
   d.needed -= 1;

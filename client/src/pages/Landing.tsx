@@ -34,6 +34,13 @@ interface Stats {
   online: number;
 }
 
+// Someone who is signed in goes straight to the page. Everyone else signs in first and lands there after.
+function useStart() {
+  const user = useAuth((s) => s.user);
+  const is = (role: string) => user?.role === role && user.onboarded;
+  return { find: is('worker') ? '/w' : '/login?role=worker', post: is('employer') ? '/e/post' : '/login?role=employer&next=/e/post' };
+}
+
 export function PublicNav({ dark }: { dark?: boolean }) {
   const user = useAuth((s) => s.user);
   return (
@@ -43,12 +50,12 @@ export function PublicNav({ dark }: { dark?: boolean }) {
           <Logo light={dark} />
         </Link>
         <nav className="hidden items-center gap-6 text-[15px] font-semibold md:flex" aria-label="Site">
-          <a href="/#workers" className={dark ? 'text-neel-100 hover:text-white' : 'text-slate-600 hover:text-ink'}>
+          <Link to="/#workers" className={dark ? 'text-neel-100 hover:text-white' : 'text-slate-600 hover:text-ink'}>
             For workers
-          </a>
-          <a href="/#business" className={dark ? 'text-neel-100 hover:text-white' : 'text-slate-600 hover:text-ink'}>
+          </Link>
+          <Link to="/#business" className={dark ? 'text-neel-100 hover:text-white' : 'text-slate-600 hover:text-ink'}>
             For businesses
-          </a>
+          </Link>
           <Link to="/research" className={dark ? 'text-neel-100 hover:text-white' : 'text-slate-600 hover:text-ink'}>
             How the big apps work
           </Link>
@@ -69,6 +76,7 @@ export function PublicNav({ dark }: { dark?: boolean }) {
 
 export function PublicFooter() {
   const meta = useAuth((s) => s.meta);
+  const start = useStart();
   return (
     <footer className="border-t border-line bg-white">
       <div className="mx-auto grid max-w-[1200px] gap-8 px-5 py-10 md:grid-cols-[1.2fr_2fr] md:px-8">
@@ -81,10 +89,10 @@ export function PublicFooter() {
           <h3 className="text-sm font-bold">Live in {meta?.cities.length || 16} cities</h3>
           <p className="mt-2 text-sm leading-7 text-slate-600">{meta?.cities.map((c) => c.name).join(', ')}</p>
           <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold">
-            <Link to="/login" className="text-neel-600 hover:underline">
+            <Link to={start.find} className="text-neel-600 hover:underline">
               Find shifts
             </Link>
-            <Link to="/login" className="text-neel-600 hover:underline">
+            <Link to={start.post} className="text-neel-600 hover:underline">
               Hire staff
             </Link>
             <Link to="/research" className="text-neel-600 hover:underline">
@@ -99,15 +107,15 @@ export function PublicFooter() {
 
 const WORKER_FEATURES = [
   { icon: KeyRound, title: 'Book in one tap', body: 'Once your ID is checked, tap Book and the shift is yours. No calls and no waiting for approval on most shifts.' },
-  { icon: Wallet, title: 'Full wage, paid the same night', body: 'The business locks your wage when you book. When the shift ends, all of it goes to your UPI. Nothing is cut and you do not have to ask.' },
-  { icon: Zap, title: 'Go online, get urgent shifts', body: 'Switch on "Available now" like a captain going on duty. When a shift nearby needs someone fast, it pops up with an urgent bonus.' },
+  { icon: Wallet, title: 'Full wage, paid the same night', body: 'Your wage is locked when you book. When the shift ends, all of it lands in your wallet, ready to send to your UPI.' },
+  { icon: Zap, title: 'Go online, get urgent shifts', body: 'Switch on "Available now". When a shift nearby needs someone fast, it pops up with an urgent bonus.' },
   { icon: CalendarClock, title: 'Shifts around your classes', body: 'Filter by distance, pay and start time. Evening catering, weekend shop counters, Sunday salon rush.' },
   { icon: Navigation, title: 'Know how to get there', body: 'Road route, live ETA and the fare for bike taxi, auto, bus or metro, so you pick the cheapest way that still gets you there early.' },
   { icon: TrendingUp, title: 'Good work brings more work', body: 'Stars and a reliability score build your record. Gold and Platinum workers get first pick of new shifts.' },
 ];
 
 const BUSINESS_FEATURES = [
-  { icon: ShieldCheck, title: 'A replacement, or credit', body: 'If a worker cancels or does not come, standby workers move up and a search nearby starts by itself, with no urgent fee. If nobody can come, you get credit in your wallet.' },
+  { icon: ShieldCheck, title: 'A replacement, or credit', body: 'If a worker does not come, we look for another one nearby at no extra fee. If nobody can come, you get credit.' },
   { icon: Sparkles, title: 'Post with three answers', body: 'What work, when and how many, and the pay we suggest for your city, day and season.' },
   { icon: ListOrdered, title: 'Checked workers, or your own pick', body: 'Workers with a checked ID and a good record book straight in. Prefer to choose? Confirm the best matches in one tap.' },
   { icon: MapPin, title: 'See who is coming', body: 'Live location and ETA for every worker. Each shift has a check-in code, so you know they are really at the venue.' },
@@ -121,7 +129,7 @@ const STEPS = [
     steps: [
       ['Book', 'Tap Book on a shift near you. Your wage is locked for you.'],
       ['Reach and enter the code', 'The manager gives you 4 digits. The last one starts your shift.'],
-      ['Get paid', 'When the shift ends, your full wage goes to your UPI the same night.'],
+      ['Get paid', 'When the shift ends, your full wage lands in your wallet the same night. Send it to your UPI when you like.'],
     ],
   },
   {
@@ -138,6 +146,7 @@ export default function Landing() {
   const meta = useAuth((s) => s.meta);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
+  const start = useStart();
   const sorry = meta?.rules.sorryCredit;
   const credit = sorry ? `${inr(sorry.standard)} credit (${inr(sorry.guarantee)} on Business)` : 'credit';
 
@@ -156,13 +165,13 @@ export default function Landing() {
               Book a shift in one tap. Full wage the same night.
             </h1>
             <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-neel-100">
-              Catering at banquet halls, shop counters, salons, garages and wholesale markets. Pick a part-time shift near you, reach on time, and all of your pay lands in your UPI when it ends.
+              Catering at banquet halls, shop counters, salons, garages and wholesale markets. Pick a part-time shift near you, reach on time, and all of your pay lands in your wallet when it ends.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link to="/login?role=worker" className="inline-flex h-12 items-center rounded-xl bg-haldi-400 px-6 text-base font-bold text-ink hover:bg-haldi-300">
+              <Link to={start.find} className="inline-flex h-12 items-center rounded-xl bg-haldi-400 px-6 text-base font-bold text-ink hover:bg-haldi-300">
                 Find shifts near me
               </Link>
-              <Link to="/login?role=employer" className="inline-flex h-12 items-center rounded-xl border border-white/25 px-6 text-base font-bold text-white hover:bg-white/10">
+              <Link to={start.post} className="inline-flex h-12 items-center rounded-xl border border-white/25 px-6 text-base font-bold text-white hover:bg-white/10">
                 Hire staff for a shift
               </Link>
             </div>
@@ -193,7 +202,7 @@ export default function Landing() {
             <div className="space-y-4">
               {jobs.map((j, i) => (
                 <div key={j.id} className="animate-deal" style={{ ['--r' as string]: `${[-1.2, 0.8, -0.4][i]}deg`, animationDelay: `${i * 140}ms` }}>
-                  <Link to="/login?role=worker">
+                  <Link to={start.find}>
                     <JobTicket job={j} notch="#1D1A4D" />
                   </Link>
                 </div>
@@ -228,9 +237,14 @@ export default function Landing() {
           The same way Rapido has riders and captains, ShiftSathi has job seekers and job makers. Each side gets its own app, built around what they worry about.
         </p>
         <div className="mt-10 grid gap-6 lg:grid-cols-2">
-          <div id="workers" className="scroll-mt-6 rounded-3xl bg-white p-6 md:p-8">
-            <h3 className="text-2xl font-bold">For students and job seekers</h3>
-            <ul className="mt-6 space-y-5">
+          <div id="workers" className="scroll-mt-4 rounded-3xl bg-white p-6 md:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+              <h3 className="text-2xl font-bold lg:text-[22px]">For students and job seekers</h3>
+              <Link to={start.find} className="inline-flex h-11 items-center rounded-xl bg-neel-600 px-5 font-bold text-white hover:bg-neel-700">
+                Find a shift
+              </Link>
+            </div>
+            <ul className="mt-5 space-y-4">
               {WORKER_FEATURES.map((f) => (
                 <li key={f.title} className="flex gap-4">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-haldi-100 text-haldi-600">
@@ -243,13 +257,15 @@ export default function Landing() {
                 </li>
               ))}
             </ul>
-            <Link to="/login?role=worker" className="mt-8 inline-flex h-11 items-center rounded-xl bg-neel-600 px-5 font-bold text-white hover:bg-neel-700">
-              Start finding shifts
-            </Link>
           </div>
-          <div id="business" className="scroll-mt-6 rounded-3xl bg-neel-600 p-6 text-white md:p-8">
-            <h3 className="text-2xl font-bold">For banquet halls, shops and garages</h3>
-            <ul className="mt-6 space-y-5">
+          <div id="business" className="scroll-mt-4 rounded-3xl bg-neel-600 p-6 text-white md:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+              <h3 className="text-2xl font-bold lg:text-[22px]">For halls, shops and garages</h3>
+              <Link to={start.post} className="inline-flex h-11 items-center rounded-xl bg-haldi-400 px-5 font-bold text-ink hover:bg-haldi-300">
+                Post a shift
+              </Link>
+            </div>
+            <ul className="mt-5 space-y-4">
               {BUSINESS_FEATURES.map((f) => (
                 <li key={f.title} className="flex gap-4">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-haldi-300">
@@ -262,9 +278,6 @@ export default function Landing() {
                 </li>
               ))}
             </ul>
-            <Link to="/login?role=employer" className="mt-8 inline-flex h-11 items-center rounded-xl bg-haldi-400 px-5 font-bold text-ink hover:bg-haldi-300">
-              Post your first shift
-            </Link>
           </div>
         </div>
         <div className="mt-10 flex flex-wrap gap-2">

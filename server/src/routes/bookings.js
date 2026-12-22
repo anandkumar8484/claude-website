@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { db, getUser, getJob, getBooking } from '../db.js';
 import { HttpError } from '../core.js';
 import { ah, auth, requireRole, num } from '../http.js';
-import { bookingView } from '../services/views.js';
+import { bookingView, jobView } from '../services/views.js';
 import { previewCancel } from '../services/reliability.js';
 import {
   confirmBooking,
@@ -10,8 +10,8 @@ import {
   rejectBooking,
   cancelByWorker,
   cancelByEmployer,
-  comeAlone,
-  inviteFriend,
+  confirmGroup,
+  inviteFriends,
   startJourney,
   setTravelPlan,
   markArrived,
@@ -68,6 +68,12 @@ r.post('/bookings/:id/accept', auth, ah((req, res) => {
   send(res, b, req.user);
 }));
 
+r.post('/bookings/:id/accept-group', auth, ah((req, res) => {
+  const { b, job } = load(req, { as: 'employer' });
+  const result = confirmGroup(b);
+  res.json({ job: jobView(job, req.user), ...result });
+}));
+
 r.post('/bookings/:id/standby', auth, ah((req, res) => {
   const { b } = load(req, { as: 'employer' });
   setStandby(b);
@@ -94,13 +100,7 @@ r.post('/bookings/:id/cancel', auth, ah((req, res) => {
 
 r.post('/bookings/:id/invite', auth, ah((req, res) => {
   const { b } = load(req, { as: 'worker' });
-  inviteFriend(b);
-  send(res, b, req.user);
-}));
-
-r.post('/bookings/:id/alone', auth, ah((req, res) => {
-  const { b } = load(req, { as: 'worker' });
-  comeAlone(b);
+  inviteFriends(b, Math.round(num(req.body?.friends, 1)));
   send(res, b, req.user);
 }));
 

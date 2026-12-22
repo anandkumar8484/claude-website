@@ -11,7 +11,7 @@ import { crewText } from '../../lib/work';
 import { bookLabel, useBook } from '../../lib/book';
 import { ActionBar, Badge, Button, PageLoader, RatingInline, Segmented, Stars, Avatar } from '../../components/ui';
 import { GenderPick } from '../../components/GenderPick';
-import { InviteFriend, PAIR_OPTIONS } from '../../components/InviteFriend';
+import { InviteFriend, friendOptions } from '../../components/InviteFriend';
 import { BaseMap, VenuePin, PersonPin, RouteLine, FitBounds } from '../../components/MapView';
 import { TravelPlanner } from '../../components/TravelPlanner';
 import { CategoryIcon } from '../../lib/categories';
@@ -30,7 +30,7 @@ export default function JobDetail() {
   const [employer, setEmployer] = useState<PublicUser | null>(null);
   const [route, setRoute] = useState<RouteInfo | null>(null);
   const [note, setNote] = useState('');
-  const [come, setCome] = useState<'alone' | 'pair'>('alone');
+  const [bring, setBring] = useState(0);
   const [mine, setMine] = useState<Booking | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -96,6 +96,8 @@ export default function JobDetail() {
   const mb = job.myBooking;
   const crew = crewText(job.split);
   const invite = !mb && job.friendInvite;
+  const room = job.friendRoom || 0;
+  const friends = Math.min(bring, room); // spots can fill up while they are reading
   const lockedLeft = job.locked ? Math.max(0, (job.earlyAccessUntil - now) / 1000) : 0;
   const straightKm = haversineKm(origin, job.location);
   const perHour = Math.round(job.pay / job.hours);
@@ -144,12 +146,12 @@ export default function JobDetail() {
       <div className="space-y-2">
         <p className="text-sm font-semibold">This shift has separate spots for men and women. You are:</p>
         <GenderPick label="You are" onChange={saveGender} disabled={busy} />
-        <p className="text-xs text-slate-500">Asked once. You can change it in your profile.</p>
+        <p className="text-xs text-slate-500">Asked once. The business sees it, and you can change it in your profile.</p>
       </div>
     );
   } else {
     const main = (
-      <Button size="lg" className="w-full" onClick={() => book(job, { note, friendCode, withFriend: come === 'pair' && job.pairOk })} loading={booking === job.id} disabled={user.trust?.suspended}>
+      <Button size="lg" className="w-full" onClick={() => book(job, { note, friendCode, friends })} loading={booking === job.id} disabled={user.trust?.suspended}>
         {{ Book: 'Book this shift', Apply: 'Apply for this shift', Waitlist: 'Join the waitlist' }[bookLabel(job)]}
       </Button>
     );
@@ -160,13 +162,13 @@ export default function JobDetail() {
           <textarea className="field min-h-[72px] resize-none text-sm" placeholder="Add a note for the business (optional): experience, when you can reach" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
         )}
         {main}
-        {job.pairOk && (
+        {room > 0 && (
           <details className="rounded-xl bg-mist px-3 py-2">
-            <summary className="cursor-pointer text-sm font-semibold text-slate-700">Want to bring a friend?</summary>
+            <summary className="cursor-pointer text-sm font-semibold text-slate-700">Want to bring friends?</summary>
             <div className="mt-2 space-y-2 pb-1">
-              <Segmented value={come} onChange={setCome} options={PAIR_OPTIONS} />
+              <Segmented value={String(friends)} onChange={(v) => setBring(Number(v))} options={friendOptions(room)} />
               <p className="text-xs text-slate-600">
-                {come === 'pair' ? 'Book your spot, then send this shift to your friend. They book their own spot and get their own pay.' : 'You are booking only for yourself.'}
+                {friends ? `Book your spot, then send this shift to your ${friends > 1 ? `${friends} friends. Each books` : 'friend. They book'} their own spot and get${friends > 1 ? 's' : ''} their own pay.` : 'You are booking only for yourself.'}
               </p>
             </div>
           </details>
@@ -193,7 +195,23 @@ export default function JobDetail() {
         Back
       </button>
 
-      {invite && (
+      {invite && invite.full && (
+        <p className="mb-4 flex items-start gap-2 rounded-2xl bg-haldi-50 p-4 text-sm text-haldi-600" role="status">
+          <Users className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            {invite.full === 'spots' ? (
+              <>
+                <span className="font-bold">The spots are all taken, so you cannot join {invite.name} on this shift.</span> You can find another shift near you.
+              </>
+            ) : (
+              <>
+                <span className="font-bold">{invite.name} already has {meta.rules.friends.max} friends coming.</span> You can still book this shift on your own.
+              </>
+            )}
+          </span>
+        </p>
+      )}
+      {invite && !invite.full && (
         <p className="mb-4 flex items-start gap-2 rounded-2xl bg-mehendi-50 p-4 text-sm text-mehendi-600" role="status">
           <Users className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
@@ -367,7 +385,7 @@ export default function JobDetail() {
                 <span className="num font-display text-3xl font-extrabold">{inr(job.pay + (mb?.bonus || 0))}</span>
               </div>
               {cta}
-              <p className="mt-3 text-xs text-slate-500">The business locks your wage when you book. You get all of it, sent to your UPI when the shift ends.</p>
+              <p className="mt-3 text-xs text-slate-500">The business locks your wage when you book. You get all of it in your wallet when the shift ends, and can send it to your UPI from there.</p>
             </div>
             <div className="rounded-2xl border border-line bg-white p-5">
               <h2 className="font-bold">If you need to cancel</h2>

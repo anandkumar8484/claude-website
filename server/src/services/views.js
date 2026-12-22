@@ -4,8 +4,8 @@ import { db, getUser, bookingsForJob } from '../db.js';
 import { RULES, PLANS } from '../config.js';
 import { haversineKm, etaMinutes } from '../geo.js';
 import { statsOf, tierOf, isPriorityTier, isInvited, canBookInstantly, undoUntil, activeStrikes, isSuspended, nextTierProgress } from './reliability.js';
-import { walletOf } from './wallet.js';
-import { canInvite, findInvite, fits, friendsWelcome, genderOf, holdsOn, isHolding, openSpots, partnerOf, roomFor, splitLeft } from './spots.js';
+import { shiftCost, shortBy, walletOf } from './wallet.js';
+import { findInvite, findLink, fits, friendRoom, friendsWelcome, genderOf, groupFull, groupIdOf, heldBy, holdsOn, matesOf, onShift, openSpots, roomFor, splitLeft } from './spots.js';
 
 export const CONFIRMED_STATES = ['confirmed', 'on_the_way', 'arrived', 'checked_in', 'completed'];
 export const LIVE_STATES = ['confirmed', 'on_the_way', 'arrived', 'checked_in'];
@@ -140,7 +140,7 @@ export function jobView(job, viewer, { origin, friendCode } = {}) {
   const isOwner = viewer && (viewer.id === job.employerId || viewer.role === 'admin');
   if (isOwner) {
     out.checkinCode = checkinCode;
-    out.holds = holdsOn(job).map((b) => ({ name: getUser(b.workerId)?.name, until: b.friend.heldUntil }));
+    out.holds = holdsOn(job).map((b) => ({ name: getUser(b.workerId)?.name, spots: heldBy(b), until: b.friend.heldUntil }));
   }
   const dispatch = db.dispatches.find((d) => d.jobId === job.id && d.status === 'searching');
   if (dispatch && isOwner) out.dispatchId = dispatch.id;
@@ -155,39 +155,48 @@ export function jobView(job, viewer, { origin, friendCode } = {}) {
     out.myBooking = mine ? { id: mine.id, status: mine.status, bonus: mine.bonus || 0, travelMode: mine.travelMode || null } : null;
     out.invited = isInvited(viewer, job);
     const invite = findInvite(job, friendCode, viewer.id);
-    if (invite) out.friendInvite = { name: getUser(invite.workerId)?.name, heldUntil: isHolding(invite) ? invite.friend.heldUntil : 0 };
+    const link = findLink(job, friendCode, viewer.id);
+    // the link still says who sent it when there is no room to join them any more
+    if (link) out.friendInvite = { name: getUser(link.workerId)?.name, heldUntil: heldBy(link) ? link.friend.heldUntil : 0, full: invite ? null : groupFull(link) ? 'group' : 'spots' };
     // what this worker can take, so leave out spots meant for others
     out.slotsLeft = roomFor(viewer, job, invite);
     out.fits = fits(viewer, job);
     out.needsGender = !!job.split && !genderOf(viewer);
-    out.pairOk = out.friends && !invite && openSpots(job) >= 2;
+    // friends they could bring: one spot is theirs, the rest of the open ones can be shared
+    out.friendRoom = out.friends && !invite ? Math.max(0, Math.min(RULES.friends.max, openSpots(job) - 1)) : 0;
     out.clash = !out.myBooking && !!overlapping(viewer, job);
     out.locked = job.earlyAccessUntil > Date.now() && !job.urgent && !isPriorityTier(viewer) && !out.invited;
     // true when one tap confirms the spot, false when the business has to approve first
-    out.bookable = !out.locked && !out.clash && out.fits && !out.needsGender && job.status === 'open' && job.startAt > Date.now() && !!job.instantBook && out.slotsLeft > 0 && canBookInstantly(viewer, job) && walletOf(emp).balance >= job.pay;
+    out.bookable = !out.locked && !out.clash && out.fits && !out.needsGender && job.status === 'open' && job.startAt > Date.now() && !!job.instantBook && out.slotsLeft > 0 && canBookInstantly(viewer, job) && !shortBy(emp, shiftCost(job, emp));
   }
   return out;
+}
+
+// Who this worker is coming with
+export function groupView(b) {
+  const mates = onShift(b) ? matesOf(b) : [];
+  return mates.length ? { id: groupIdOf(b), lead: !b.friendOf, mates: mates.map((m) => ({ name: getUser(m.workerId)?.name, status: m.status, lead: !m.friendOf })) } : null;
 }
 
 export function bookingView(b, viewer) {
   const job = db.jobs.find((j) => j.id === b.jobId);
   const worker = getUser(b.workerId);
   const { friend, friendOf, ...rest } = b;
-  const partner = partnerOf(b);
   const out = {
     ...rest,
-    pair: partner ? { name: getUser(partner.workerId)?.name, status: partner.status } : null,
+    group: groupView(b),
     job: job ? jobView(job, viewer) : null,
     worker: publicUser(worker),
     employer: employerMini(getUser(b.employerId)),
   };
+  if (viewer && viewer.id === b.employerId) out.gender = genderOf(worker); // only the business they booked with
   out.undoUntil = undoUntil(b);
   if (viewer?.role === 'worker' && job) {
     // the worker always sees the exact venue once booked
     out.job.address = job.address;
-    out.canInvite = canInvite(b, job);
+    out.friendRoom = friendRoom(b, job);
     // the link is only for the worker who made it
-    if (friend?.code && !partner && b.workerId === viewer.id) out.invite = { code: friend.code, heldUntil: isHolding(b) ? friend.heldUntil : 0 };
+    if (friend?.code && b.workerId === viewer.id) out.invite = { code: friend.code, friends: friend.want ?? 1, heldUntil: heldBy(b) ? friend.heldUntil : 0 };
   }
   return out;
 }

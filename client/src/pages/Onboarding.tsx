@@ -66,7 +66,7 @@ export default function Onboarding() {
 
   const valid = () => {
     if (isWorker) {
-      if (step === 0) return f.name.trim().length > 1 && Number(f.age) >= meta.rules.minAge && f.skills.length > 0;
+      if (step === 0) return f.name.trim().length > 1 && Number(f.age) >= meta.rules.minAge && !!f.gender && f.skills.length > 0;
       if (step === 1) return (!!f.home || !!f.city) && (!f.upi || UPI.test(f.upi));
     } else {
       if (step === 0) return f.name.trim().length > 1 && f.businessName.trim().length > 1 && f.categories.length > 0;
@@ -77,6 +77,8 @@ export default function Onboarding() {
 
   const hint = () => {
     if (isWorker && step === 0 && f.age && Number(f.age) < meta.rules.minAge) return `You must be ${meta.rules.minAge} or older to take shifts.`;
+    // only when it is the one thing left, so nobody wonders why the button is off
+    if (isWorker && step === 0 && !f.gender && f.name.trim().length > 1 && Number(f.age) >= meta.rules.minAge && f.skills.length > 0) return 'Choose Man, Woman or Other to continue.';
     if (isWorker && step === 1 && f.upi && !UPI.test(f.upi)) return 'A UPI ID looks like name@bank.';
     return null;
   };
@@ -149,9 +151,9 @@ export default function Onboarding() {
                 </div>
               </div>
               <div className="sm:col-span-2">
-                <span className="label">You are (optional)</span>
+                <span className="label">You are</span>
                 <GenderPick label="You are" value={f.gender} onChange={(g) => set('gender', g)} />
-                <p className="mt-1.5 text-xs text-slate-500">Used only for shifts that have separate spots for men and women.</p>
+                <p className="mt-1.5 text-xs text-slate-500">The business sees this when you book or apply.</p>
               </div>
               {f.student && (
                 <label className="sm:col-span-2">
@@ -235,9 +237,9 @@ export default function Onboarding() {
               {isWorker ? (
                 <>
                   <label className="block">
-                    <span className="label">UPI ID, where your wage is sent (optional)</span>
+                    <span className="label">UPI ID, to take out your pay (optional)</span>
                     <input className="field" value={f.upi} onChange={(e) => set('upi', e.target.value.trim())} placeholder="yourname@okaxis" />
-                    <span className="mt-1 block text-sm text-slate-600">{f.upi ? 'Your full wage is sent here when a shift ends.' : 'You can add it later. Until then your pay waits safely in your wallet.'}</span>
+                    <span className="mt-1 block text-sm text-slate-600">Your pay lands in your ShiftSathi wallet. You send it to this UPI ID when you like. You can add it later.</span>
                   </label>
                   <div>
                     <span className="label">ID to check</span>

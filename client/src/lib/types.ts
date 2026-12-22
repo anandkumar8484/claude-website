@@ -79,7 +79,6 @@ export interface Me extends PublicUser {
     upi: string;
     idType: string;
     verification: string;
-    autoPayout?: boolean;
     emergencyContact?: string;
     gender?: Gender | null;
   } | null;
@@ -157,14 +156,15 @@ export interface Job {
   splitLeft: { male: number; female: number } | null;
   /** Workers can bring a friend to this shift */
   friends: boolean;
-  /** For the business: spots kept for a while for a worker's friend */
-  holds?: { name: string; until: number }[];
+  /** For the business: spots kept for a while for a worker's friends */
+  holds?: { name: string; spots: number; until: number }[];
   /** For a worker who opened a friend's link */
-  friendInvite?: { name: string; heldUntil: number };
+  friendInvite?: { name: string; heldUntil: number; full: 'group' | 'spots' | null };
   /** False when the business asked only for others */
   fits?: boolean;
   needsGender?: boolean;
-  pairOk?: boolean;
+  /** How many friends this worker could bring, from the spots left */
+  friendRoom?: number;
   checkinCode?: string;
   dispatchId?: string;
   distanceKm?: number;
@@ -230,7 +230,7 @@ export interface Booking {
   ratedByEmployer?: { stars: number; text?: string; at?: number } | null;
   ratedByWorker?: { stars: number; text?: string; at?: number } | null;
   paid?: number;
-  /** Sent straight to the worker's UPI when the shift closed */
+  /** Older shifts only: sent to UPI when the shift closed. Pay now stays in the wallet. */
   payout?: number;
   /** A one-tap booking can be undone free until this time, 0 if it cannot */
   undoUntil?: number;
@@ -239,11 +239,14 @@ export interface Booking {
   fee?: number;
   source?: string;
   route?: RouteInfo | null;
-  /** The friend this worker is coming with */
-  pair?: { name: string; status: BookingStatus } | null;
-  canInvite?: boolean;
-  /** The worker's own link for a friend */
-  invite?: { code: string; heldUntil: number };
+  /** For the business: man, woman or other */
+  gender?: Gender | null;
+  /** The friends this worker is coming with. The lead shared the link. */
+  group?: { id: string; lead: boolean; mates: { name: string; status: BookingStatus; lead: boolean }[] } | null;
+  /** How many friends this worker can bring in all, counting those who booked */
+  friendRoom?: number;
+  /** The worker's own link for friends, and how many they said are coming */
+  invite?: { code: string; friends: number; heldUntil: number };
   job?: Job;
   worker?: PublicUser;
   employer?: EmployerMini;
@@ -252,7 +255,9 @@ export interface Booking {
 export interface DispatchState {
   id: string;
   jobId: string;
-  status: 'searching' | 'matched' | 'failed' | 'cancelled';
+  status: 'searching' | 'matched' | 'failed' | 'cancelled' | 'paused';
+  /** paused: how much money is missing in the wallet */
+  short?: number;
   reason: string;
   ring: number;
   rings: number[];
@@ -362,7 +367,8 @@ export interface Meta {
     sorryCredit: { standard: number; guarantee: number };
     instantBook: { minReliability: number };
     undoMinutes: number;
-    friends: { minSlots: number; holdMinutes: number; noHoldMinutes: number };
+    topUp: { min: number; max: number; upiMax: number };
+    friends: { minSlots: number; max: number; holdMinutes: number; noHoldMinutes: number };
     checkInOpensHours: number;
     autoCompleteHours: number;
     arrivedOnlyHours: number;

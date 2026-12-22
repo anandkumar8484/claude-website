@@ -30,7 +30,7 @@ Figures are from public reporting up to 2025. The interactive version, with a un
 
 - **Workers keep 100% of the posted wage.** Students earning ₹400 to ₹700 a shift will not accept a commission.
 - **Businesses pay** a service fee on wages (12% Starter, 8% Pro at ₹499 a month, 5% Business at ₹1,999 a month), plus optional boosts (₹99) and urgent search (₹79 on Starter, ₹29 on Pro, free on Business).
-- **Small extras:** ₹5 for an instant withdrawal of other wallet money (free for Platinum). Shift pay goes to UPI free.
+- **Small extras:** ₹5 to send wallet money to UPI at once (free for Platinum). Next day is free. Shift pay lands in the worker's wallet first.
 - **Fines are not revenue.** They fund the replacement worker's urgent bonus.
 - Example: a 6-person catering shift at ₹650 each is ₹3,900 in wages, and ₹468 in fees on Starter.
 

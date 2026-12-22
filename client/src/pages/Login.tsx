@@ -81,17 +81,24 @@ export default function Login() {
 
   const setDigit = (i: number, v: string) => {
     const d = v.replace(/\D/g, '');
-    if (d.length > 1) {
-      const all = d.slice(0, 4).split('');
-      const filled = [0, 1, 2, 3].map((k) => all[k] || '');
-      setOtp(filled);
-      if (all.length === 4) verify(all.join(''));
-      return;
-    }
-    const nextOtp = [...otp];
-    nextOtp[i] = d;
+    let nextOtp = [...otp];
+    let last = i;
+    if (d.length >= 4) {
+      // the whole code, pasted or filled in by the phone
+      nextOtp = d.slice(0, 4).split('');
+      last = 3;
+    } else if (d.length > 1) {
+      // typed faster than the cursor moves: the extra digits belong in the next empty boxes
+      let at = i;
+      for (const c of otp[i] && d.startsWith(otp[i]) ? d.slice(1) : d) {
+        const empty = nextOtp.findIndex((x, k) => k >= i && !x);
+        at = empty < 0 ? i : empty;
+        nextOtp[at] = c;
+      }
+      last = at;
+    } else nextOtp[i] = d;
     setOtp(nextOtp);
-    if (d && i < 3) boxes.current[i + 1]?.focus();
+    if (d && last < 3) boxes.current[last + 1]?.focus();
     if (nextOtp.every(Boolean)) verify(nextOtp.join(''));
   };
 
@@ -101,13 +108,14 @@ export default function Login() {
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
-      <aside className="relative hidden overflow-hidden bg-neel-800 p-10 text-white lg:flex lg:flex-col">
+      {/* as tall as the screen and fixed beside the form, so the line is always in view */}
+      <aside className="hidden overflow-hidden bg-neel-800 p-10 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
         <Link to="/" aria-label="ShiftSathi home">
           <Logo light />
         </Link>
-        <div className="mt-auto max-w-md">
-          <p className="font-display text-4xl font-extrabold leading-tight">Kaam paas mein. Paisa usi din.</p>
-          <p className="mt-4 text-neel-100">Work close to home, money the same day. Thousands of shifts at banquet halls, shops, salons and garages across 16 cities.</p>
+        <div className="relative z-10 m-auto max-w-md pb-10">
+          <p className="font-display text-4xl font-extrabold leading-tight xl:text-5xl">Kaam paas mein. Paisa usi din.</p>
+          <p className="mt-4 text-lg text-neel-100">Work close to home, money the same day. Thousands of shifts at banquet halls, shops, salons and garages across 16 cities.</p>
         </div>
         <div className="pointer-events-none absolute -right-24 top-24 h-80 w-80 rounded-full border-[40px] border-white/5" />
         <div className="pointer-events-none absolute -right-8 top-56 h-40 w-40 rounded-full border-[24px] border-haldi-400/20" />
@@ -168,8 +176,8 @@ export default function Login() {
                 <ChevronLeft className="h-4 w-4" />
                 {role === 'employer' ? 'Hiring staff' : 'Looking for work'}
               </button>
-              <h1 className="text-3xl font-extrabold">Enter your mobile number</h1>
-              <p className="mt-2 text-slate-600">We will send a 4-digit OTP. No passwords to remember.</p>
+              <h1 className="text-3xl font-extrabold">{role === 'employer' ? 'Sign in to post a shift' : 'Sign in to find a shift'}</h1>
+              <p className="mt-2 text-slate-600">Enter your mobile number and we will send a 4-digit OTP. No passwords to remember.</p>
               <form
                 className="mt-6"
                 onSubmit={(e) => {
@@ -226,6 +234,7 @@ export default function Login() {
                     maxLength={4}
                     value={d}
                     aria-label={`Digit ${i + 1}`}
+                    onFocus={(e) => e.target.select()}
                     onChange={(e) => setDigit(i, e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Backspace' && !otp[i] && i > 0) boxes.current[i - 1]?.focus();

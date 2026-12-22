@@ -12,7 +12,7 @@ import { startJourney, markArrived, checkIn, completeBooking, rateBooking, apply
 import { postMessage } from './chat.js';
 import { statsOf, isPriorityTier } from './reliability.js';
 import { LIVE_STATES, overlapping } from './views.js';
-import { fits, partnerOf, roomFor } from './spots.js';
+import { fits, matesOf, roomFor } from './spots.js';
 
 const journeys = new Map();
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -173,7 +173,7 @@ export function botFriendJoins(b) {
     if (roomFor(bot, job, b) <= 0) continue;
     try {
       applyToJob(bot, job, '', { friendCode: b.friend?.code });
-      return !!partnerOf(b);
+      return matesOf(b).some((m) => m.workerId === bot.id);
     } catch {
       /* this one cannot take the spot, try the next */
     }
@@ -189,7 +189,7 @@ export function botEmployerReview(b) {
     const worker = getUser(b.workerId);
     const employer = getUser(b.employerId);
     if (statsOf(worker).reliability < 50) return;
-    confirmBooking(b, job, { source: 'employer', allowNegative: true });
+    confirmBooking(b, job);
     later(2000, () =>
       postMessage(
         b,

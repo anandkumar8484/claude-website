@@ -29,7 +29,7 @@ export const requireRole =
 export function errorHandler(err, _req, res, _next) {
   const status = err.status || 500;
   if (status >= 500) console.error(err);
-  res.status(status).json({ error: err.message || 'Something went wrong' });
+  res.status(status).json({ error: err.message || 'Something went wrong', ...err.extra });
 }
 
 export const num = (v, d = 0) => {

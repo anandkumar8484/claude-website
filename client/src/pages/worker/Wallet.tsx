@@ -7,8 +7,8 @@ import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { useSocketEvent } from '../../lib/socket';
 import { inr, relTime, TXN_LABEL } from '../../lib/format';
-import { Button, Empty, Modal, PageLoader, Segmented, Toggle } from '../../components/ui';
-import type { Me, Txn, Wallet } from '../../lib/types';
+import { Button, Empty, Modal, PageLoader, Segmented } from '../../components/ui';
+import type { Txn, Wallet } from '../../lib/types';
 
 interface RewardGoal {
   id: string;
@@ -60,7 +60,7 @@ function RewardsSection({ goals, earnedTotal }: { goals: RewardGoal[]; earnedTot
             <Gift className="h-5 w-5 text-haldi-600" />
             Rewards for regular work
           </h2>
-          <p className="mt-1 text-sm text-slate-600">Extra money on top of your wages. It lands in this wallet the moment you reach a goal, ready to withdraw.</p>
+          <p className="mt-1 text-sm text-slate-600">Extra money on top of your wages. It lands in this wallet the moment you reach a goal.</p>
         </div>
         {earnedTotal > 0 && (
           <span className="num rounded-full bg-mehendi-50 px-3 py-1 text-sm font-bold text-mehendi-600">{inr(earnedTotal)} earned from rewards</span>
@@ -149,7 +149,6 @@ export default function WorkerWallet() {
   const user = useAuth((s) => s.user)!;
   const meta = useAuth((s) => s.meta)!;
   const refresh = useAuth((s) => s.refresh);
-  const setUser = useAuth((s) => s.setUser);
   const [data, setData] = useState<WalletRes | null>(null);
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
@@ -165,33 +164,32 @@ export default function WorkerWallet() {
   if (!data) return <PageLoader />;
   const max = Math.max(1, ...data.week.map((d) => d.amount));
   const weekTotal = data.week.reduce((s, d) => s + d.amount, 0);
-  const fee = speed === 'instant' && user.tier !== 'Platinum' ? meta.rules.instantPayoutFee : 0;
+  const balance = data.wallet.balance;
+  const feeFor = (s: typeof speed) => (s === 'instant' && user.tier !== 'Platinum' ? meta.rules.instantPayoutFee : 0);
+  const fee = feeFor(speed);
+  const most = Math.max(0, balance - fee);
   const nudge = data.rewards ? nextGoal(data.rewards.goals) : undefined;
 
   const upi = user.profile?.upi;
-  const auto = user.profile?.autoPayout !== false;
 
-  const setAuto = async (autoPayout: boolean) => {
-    try {
-      const { user: u } = await api.patch<{ user: Me }>('/me', { profile: { autoPayout } });
-      setUser(u);
-      toast({ title: autoPayout ? 'Shift pay goes straight to your UPI' : 'Shift pay will wait in this wallet', tone: 'green' });
-    } catch (e) {
-      toast({ title: 'Could not change this', body: errMsg(e), tone: 'red' });
-    }
+  // Keep room for the fee, so "everything" still works after switching to instant
+  const pickSpeed = (s: typeof speed) => {
+    const room = Math.max(0, balance - feeFor(s));
+    if (Number(amount) > room || Number(amount) === most) setAmount(String(room));
+    setSpeed(s);
   };
 
   const withdraw = async () => {
     setBusy(true);
     try {
       await api.post('/wallet/withdraw', { amount: Number(amount), instant: speed === 'instant' });
-      toast({ title: `${inr(Number(amount))} sent to ${user.profile?.upi}`, body: speed === 'instant' ? 'Usually arrives in under a minute.' : 'Arrives by tomorrow morning.', tone: 'green' });
+      // the server's alert already says how much went where
       setOpen(false);
       setAmount('');
       load();
       refresh();
     } catch (e) {
-      toast({ title: 'Could not withdraw', body: errMsg(e), tone: 'red' });
+      toast({ title: 'Could not send', body: errMsg(e), tone: 'red' });
     } finally {
       setBusy(false);
     }
@@ -202,31 +200,30 @@ export default function WorkerWallet() {
       <h1 className="text-3xl font-extrabold">Wallet</h1>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <section className="rounded-3xl bg-neel-600 p-6 text-white">
-          <div className="text-sm text-neel-100">Available to withdraw</div>
-          <div className="num mt-1 font-display text-5xl font-extrabold">{inr(data.wallet.balance)}</div>
-          <div className="mt-2 text-sm text-neel-100">{upi ? 'Rewards and any shift pay you have not sent yet' : 'Add a UPI ID in your profile to get your money'}</div>
-          <Button
-            variant="haldi"
-            size="lg"
-            className="mt-5 w-full"
-            onClick={() => {
-              setAmount(String(data.wallet.balance));
-              setOpen(true);
-            }}
-            disabled={data.wallet.balance < 50 || !upi}
-          >
-            Withdraw to UPI
-          </Button>
-          {upi && (
-            <div className="mt-4 flex items-center justify-between gap-4 rounded-2xl bg-white/10 p-3">
-              <div className="min-w-0">
-                <div className="text-sm font-bold">Send shift pay to my UPI</div>
-                <p className="text-xs text-neel-100">
-                  {auto ? `Your full wage goes to ${upi} when a shift closes. No fee.` : 'Off. Shift pay waits here until you withdraw it.'}
-                </p>
-              </div>
-              <Toggle checked={auto} onChange={setAuto} label="Send shift pay to my UPI automatically" />
-            </div>
+          <div className="text-sm text-neel-100">In your wallet</div>
+          <div className="num mt-1 font-display text-5xl font-extrabold">{inr(balance)}</div>
+          <div className="mt-2 text-sm text-neel-100">
+            {balance < 0
+              ? 'This is a fine you owe. Your next shift pay clears it.'
+              : `Your pay lands here when a shift closes, and stays until you send it to your UPI.${upi && balance < 50 ? ' You can send ₹50 or more.' : ''}`}
+          </div>
+          {upi ? (
+            <Button
+              variant="haldi"
+              size="lg"
+              className="mt-5 w-full"
+              onClick={() => {
+                setAmount(String(most));
+                setOpen(true);
+              }}
+              disabled={balance < 50}
+            >
+              Send to my UPI
+            </Button>
+          ) : (
+            <Link to="/w/profile" className="mt-5 flex h-12 w-full items-center justify-center rounded-xl bg-haldi-400 font-bold text-ink hover:bg-haldi-300">
+              Add my UPI ID
+            </Link>
           )}
           <div className="mt-4 flex items-start gap-2 text-xs text-neel-100">
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -275,27 +272,18 @@ export default function WorkerWallet() {
         <TxnList txns={data.transactions} />
       </section>
 
-      {!user.profile?.upi && (
-        <p className="text-sm text-slate-600">
-          No UPI ID yet.{' '}
-          <Link to="/w/profile" className="font-semibold text-neel-600 underline">
-            Add it in your profile
-          </Link>
-        </p>
-      )}
-
-      <Modal open={open} onClose={() => setOpen(false)} title="Withdraw to UPI">
+      <Modal open={open} onClose={() => setOpen(false)} title="Send to my UPI">
         <label className="label" htmlFor="amt">
           Amount
         </label>
-        <input id="amt" className="field num text-2xl font-bold" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder={String(data.wallet.balance)} />
-        <button className="mt-1 text-sm font-semibold text-neel-600" onClick={() => setAmount(String(Math.max(0, data.wallet.balance - fee)))}>
-          Withdraw everything{fee ? ` (${inr(data.wallet.balance - fee)} after the fee)` : ''}
+        <input id="amt" className="field num text-2xl font-bold" inputMode="numeric" value={amount} onFocus={(e) => e.target.select()} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder={String(most)} />
+        <button className="mt-1 text-sm font-semibold text-neel-600" onClick={() => setAmount(String(most))}>
+          Send everything{fee ? ` (${inr(most)} after the fee)` : ''}
         </button>
         <div className="mt-4">
           <Segmented
             value={speed}
-            onChange={setSpeed}
+            onChange={pickSpeed}
             options={[
               { value: 'standard', label: 'Tomorrow, free' },
               {
@@ -311,10 +299,10 @@ export default function WorkerWallet() {
           />
         </div>
         <p className="mt-3 text-sm text-slate-600">
-          To {user.profile?.upi}. {fee ? `${inr(fee)} instant payout fee is taken from your balance.` : ''} This is a demo: no real money moves.
+          To {upi}. {fee ? `${inr(fee)} instant payout fee is taken from your balance.` : ''} This is a demo: no real money moves.
         </p>
         <Button className="mt-5 w-full" size="lg" onClick={withdraw} loading={busy} disabled={!Number(amount)}>
-          Withdraw {amount ? inr(Number(amount)) : ''}
+          Send {amount ? inr(Number(amount)) : ''}
         </Button>
       </Modal>
     </div>
