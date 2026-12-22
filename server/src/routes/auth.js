@@ -124,16 +124,17 @@ r.put(
         upi: String(b.upi || '').slice(0, 60),
         idType: b.idType || 'Aadhaar (DigiLocker)',
         verification: 'pending',
+        autoPayout: true,
         emergencyContact: String(b.emergencyContact || '').slice(0, 20),
       };
       u.alerts = { enabled: true, categories: skills, radiusKm: u.profile.radiusKm, minPay: 0 };
       u.online = false;
       setTimeout(() => {
         u.profile.verification = 'verified';
-        notify(u.id, { type: 'account', title: 'ID verified', body: 'Your profile is verified. Employers now see the verified badge on your applications.', link: '/w/profile' });
+        notify(u.id, { type: 'account', title: 'ID verified', body: 'You can now book shifts in one tap. Businesses see the verified badge next to your name.', link: '/w' });
         save();
       }, 6000);
-      notify(u.id, { type: 'account', title: `Welcome to ShiftSathi, ${name.split(' ')[0]}`, body: 'Turn on "Available now" to get urgent shifts near you, or browse shifts below.', link: '/w' });
+      notify(u.id, { type: 'account', title: `Welcome to ShiftSathi, ${name.split(' ')[0]}`, body: 'Your ID check takes a moment. After that, any shift with a Book button is yours in one tap.', link: '/w' });
     } else if (u.role === 'employer') {
       const businessName = String(b.businessName || '').trim();
       if (businessName.length < 2) fail(400, 'Enter your business name.');
@@ -176,6 +177,8 @@ r.patch(
       if (p.radiusKm) u.profile.radiusKm = Math.min(50, Math.max(2, num(p.radiusKm, 10)));
       if (p.bio !== undefined) u.profile.bio = String(p.bio).slice(0, 280);
       if (p.upi !== undefined) u.profile.upi = String(p.upi).slice(0, 60);
+      if (p.autoPayout !== undefined) u.profile.autoPayout = !!p.autoPayout;
+      if (p.emergencyContact !== undefined) u.profile.emergencyContact = String(p.emergencyContact).replace(/\D/g, '').slice(0, 10);
       if (p.college !== undefined) u.profile.college = String(p.college).slice(0, 80);
     }
     if (u.role === 'worker' && b.alerts) {

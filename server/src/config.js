@@ -75,10 +75,10 @@ export const PLANS = {
 };
 
 export const TIERS = [
-  { id: 'Platinum', minShifts: 50, minRating: 4.7, minReliability: 92, perks: ['First pick of every new shift', 'Instant book without approval', 'Free instant payouts', 'Top of urgent dispatch'] },
-  { id: 'Gold', minShifts: 20, minRating: 4.5, minReliability: 85, perks: ['Early access to new shifts', 'Instant book without approval', 'Priority in urgent dispatch'] },
+  { id: 'Platinum', minShifts: 50, minRating: 4.7, minReliability: 92, perks: ['First pick of every new shift', 'No fee on instant withdrawals', 'Top of urgent dispatch'] },
+  { id: 'Gold', minShifts: 20, minRating: 4.5, minReliability: 85, perks: ['Early access to new shifts', 'Priority in urgent dispatch'] },
   { id: 'Silver', minShifts: 5, minRating: 4.2, minReliability: 70, perks: ['Shown higher to employers', 'Weekly bonus challenges'] },
-  { id: 'Bronze', minShifts: 0, minRating: 0, minReliability: 0, perks: ['Access to all open shifts'] },
+  { id: 'Bronze', minShifts: 0, minRating: 0, minReliability: 0, perks: ['Access to all open shifts', 'One-tap booking with a checked ID'] },
 ];
 
 // Worker rewards, like Swiggy and Rapido weekly incentives: extra money for
@@ -102,12 +102,18 @@ export const MILESTONES = [
 export const RULES = {
   workerCommissionPct: 0, // workers keep 100% of wages, the employer pays the service fee
   boostFee: 99, // featured listing, shown first and pushed to more workers
-  instantPayoutFee: 5,
+  instantPayoutFee: 5, // only on extra withdrawals the worker makes by hand; shift pay is sent free
+  // One-tap booking: ID checked and at least this reliable. New workers start at 90.
+  instantBook: { minReliability: 70 },
+  undoMinutes: 10, // a one-tap booking can be undone free for this long, in case of a wrong tap
+  checkInOpensHours: 3, // how early the venue code can be used
+  codeTries: 5, // wrong check-in codes before a short wait
   earlyAccessMinutes: 2, // Gold/Platinum see new shifts first (short for the demo)
   geofenceMeters: 400, // must be this close to the venue to mark arrival
   lateAfterMinutes: 10,
   noShowGraceMinutes: 30,
-  autoCompleteHours: 2, // if the employer forgets to close a shift, pay is released automatically
+  autoCompleteHours: 1, // if the employer forgets to close a shift, pay is released automatically the same night
+  arrivedOnlyHours: 24, // reached the venue but never checked in: time for the business to object before pay goes out
   minAge: 18,
   // Worker cancellation ladder (hours before shift start)
   cancellation: [

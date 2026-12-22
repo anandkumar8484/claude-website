@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
-import { Lightbulb, MapPin, Rocket, Siren, Zap } from 'lucide-react';
+import { ChevronDown, Lightbulb, MapPin, Repeat, Rocket, Siren, Zap } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { inr, pct } from '../../lib/format';
-import { Button, Toggle } from '../../components/ui';
+import { ActionBar, Button, Toggle } from '../../components/ui';
 import { BaseMap, VenuePin, ClickToPick, FitBounds } from '../../components/MapView';
 import { CATEGORY_ICON } from '../../lib/categories';
-import type { Job, LatLng } from '../../lib/types';
+import type { Booking, Job, LatLng } from '../../lib/types';
 
 const TITLE_IDEAS: Record<string, string[]> = {
   catering: ['Catering staff for wedding reception', 'Buffet counter helper', 'Waiter for corporate lunch'],
@@ -29,10 +29,22 @@ const TITLE_IDEAS: Record<string, string[]> = {
 };
 const REQ_PRESETS = ['18+ years', 'Basic Hindi or English', 'Can stand for long hours', 'Prior experience preferred', 'Own two-wheeler', 'Valid driving licence', 'Neat appearance'];
 const PERK_PRESETS = ['Meal provided', '₹50 travel allowance', 'Drop home after midnight', 'Uniform given', 'Tips allowed', 'Repeat work for good performers'];
+const URGENT_WINDOW_MIN = 180;
 
+const two = (n: number) => String(n).padStart(2, '0');
 function localDate(ms: number) {
   const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+function localTime(ms: number) {
+  const d = new Date(ms);
+  return `${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+// Same weekday and time as last time, on the next date that is still ahead
+function nextSameDay(ms: number) {
+  const d = new Date(ms);
+  while (d.getTime() < Date.now() + 3600000) d.setDate(d.getDate() + 7);
+  return d.getTime();
 }
 
 interface Suggest {
@@ -44,13 +56,19 @@ interface Suggest {
   outlook: { label: string; level: 'fast' | 'good' | 'slow' | 'poor' } | null;
 }
 
+// Three questions: what, when and how many, how much. Everything else has a
+// sensible answer already and sits under "More options".
 export default function PostJob() {
   const user = useAuth((s) => s.user)!;
   const meta = useAuth((s) => s.meta)!;
   const refresh = useAuth((s) => s.refresh);
   const nav = useNavigate();
+  const [params] = useSearchParams();
+  const from = params.get('from');
   const plan = user.planInfo!;
-  const [category, setCategory] = useState(user.business?.categories?.[0] || 'catering');
+  const firstCategory = user.business?.categories?.[0] || 'catering';
+  const dressFor = (id: string) => meta.categories.find((c) => c.id === id)?.dressCode || '';
+  const [category, setCategory] = useState(firstCategory);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [date, setDate] = useState(localDate(Date.now() + 86400000));
@@ -63,10 +81,12 @@ export default function PostJob() {
   const [address, setAddress] = useState(user.business?.address || '');
   const [reqs, setReqs] = useState<string[]>(['18+ years']);
   const [perks, setPerks] = useState<string[]>([]);
-  const [dressCode, setDressCode] = useState('');
+  const [dressCode, setDressCode] = useState(dressFor(firstCategory));
   const [instantBook, setInstantBook] = useState(true);
   const [boosted, setBoosted] = useState(false);
   const [urgent, setUrgent] = useState(false);
+  const [more, setMore] = useState(!user.business?.address);
+  const [again, setAgain] = useState<{ id: string; title: string; crew: number } | null>(null);
   const [sugg, setSugg] = useState<Suggest | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -79,6 +99,34 @@ export default function PostJob() {
   }, [date, end, startAt]);
   const hours = Math.max(0, (endAt - startAt) / 3600000);
 
+  // "Post again": copy a past shift, one week on
+  useEffect(() => {
+    if (!from) return;
+    api
+      .get<{ job: Job; bookings?: Booking[] }>(`/jobs/${from}`)
+      .then(({ job, bookings }) => {
+        if (!bookings) return; // not this business's shift
+        const at = nextSameDay(job.startAt);
+        setCategory(job.category);
+        setTitle(job.title);
+        setDescription(job.description);
+        setDate(localDate(at));
+        setStart(localTime(job.startAt));
+        setEnd(localTime(job.endAt));
+        setSlots(job.slots);
+        setStandby(job.standbySlots);
+        setPay(job.pay);
+        setLoc(job.location);
+        setAddress(job.address);
+        setReqs(job.requirements);
+        setPerks(job.perks);
+        setDressCode(job.dressCode);
+        setInstantBook(job.instantBook);
+        setAgain({ id: job.id, title: job.title, crew: bookings.filter((b) => b.status === 'completed').length });
+      })
+      .catch((e) => toast({ title: 'Could not copy that shift', body: errMsg(e), tone: 'red' }));
+  }, [from]);
+
   useEffect(() => {
     if (!hours) return;
     const p = new URLSearchParams({ category, city: user.city, hours: String(hours), startAt: String(startAt), pay: String(pay || 0) });
@@ -86,21 +134,26 @@ export default function PostJob() {
     return () => clearTimeout(t);
   }, [category, hours, startAt, pay, user.city]);
 
-  useEffect(() => {
-    setDressCode(cat.dressCode);
-  }, [cat.dressCode]);
+  const pickCategory = (id: string) => {
+    setCategory(id);
+    setDressCode(dressFor(id));
+    setTitle(''); // the title is suggested from the kind of work
+  };
 
   const payN = Number(pay) || sugg?.recommended || 0;
   const wages = payN * slots;
   const fee = Math.round(wages * plan.feePct);
   const extras = (boosted ? meta.rules.boostFee : 0) + (urgent ? plan.urgentFee : 0);
   const total = wages + fee + extras;
+  const covered = payN ? Math.min(slots, Math.floor(user.wallet.balance / payN)) : slots;
   const minutesAway = Math.round((startAt - Date.now()) / 60000);
+  const soon = minutesAway > 0 && minutesAway < URGENT_WINDOW_MIN;
+  const problem = !hours ? 'Choose a start and end time.' : minutesAway <= -5 ? 'That start time has already passed.' : hours > 14 ? 'A shift can be at most 14 hours.' : null;
 
   const submit = async () => {
     setBusy(true);
     try {
-      const r = await api.post<{ job: Job; alerted: number; dispatchId: string | null }>('/jobs', {
+      const r = await api.post<{ job: Job; alerted: number; invited: number; dispatchId: string | null }>('/jobs', {
         category,
         title: title || TITLE_IDEAS[category]?.[0],
         description: description || `${title || TITLE_IDEAS[category]?.[0]}. Details will be shared on arrival.`,
@@ -117,11 +170,16 @@ export default function PostJob() {
         instantBook,
         boosted,
         urgent,
+        inviteFrom: again?.id,
       });
       refresh();
       toast({
         title: urgent ? 'Shift posted, urgent search started' : 'Shift posted',
-        body: urgent ? 'Online workers nearby are getting a countdown offer now.' : `${r.alerted} nearby workers with matching skills were alerted.`,
+        body: urgent
+          ? 'Online workers nearby are getting a countdown offer now.'
+          : r.invited
+            ? `The ${r.invited} worker${r.invited > 1 ? 's' : ''} from last time ${r.invited > 1 ? 'were' : 'was'} asked first.`
+            : 'Matching workers nearby have been told. You get an alert as each spot fills.',
         tone: 'green',
       });
       nav(`/e/jobs/${r.job.id}`);
@@ -134,47 +192,57 @@ export default function PostJob() {
 
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
+  const postButton = (
+    <Button size="lg" className="w-full" onClick={submit} loading={busy} disabled={!!problem || !payN}>
+      {urgent ? 'Post and search now' : 'Post shift'}
+    </Button>
+  );
+  const urgentOption = (
+    <Option
+      icon={<Siren className="h-5 w-5 text-sindoor-500" />}
+      title={`Urgent search${plan.urgentFee ? ` for ${inr(plan.urgentFee)}` : ', free on your plan'}`}
+      body={`Online workers nearby get a ${meta.rules.dispatch.offerSeconds}-second offer, from ${meta.rules.dispatch.rings[0]} km out to ${meta.rules.dispatch.rings[meta.rules.dispatch.rings.length - 1]} km, with a bonus that rises each round.`}
+      checked={urgent}
+      onChange={setUrgent}
+    />
+  );
+
   return (
     <div className="pb-8">
-      <h1 className="text-3xl font-extrabold">Post a shift</h1>
-      <p className="mt-1 text-slate-600">Most shifts at the suggested pay are filled within two hours.</p>
+      <h1 className="text-3xl font-extrabold">{again ? 'Post it again' : 'Post a shift'}</h1>
+      <p className="mt-1 text-slate-600">{again ? 'Everything is copied from last time. Check the date and post.' : 'Answer three things and post. We have filled in the rest for you.'}</p>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
+          {again && (
+            <div className="flex items-start gap-3 rounded-2xl bg-mehendi-50 p-4 text-sm">
+              <Repeat className="mt-0.5 h-5 w-5 shrink-0 text-mehendi-600" />
+              <p>
+                <span className="font-bold">{again.title}.</span>{' '}
+                {again.crew > 0 ? `The ${again.crew} worker${again.crew > 1 ? 's' : ''} who finished it ${again.crew > 1 ? 'are' : 'is'} asked first, and can book before anyone else.` : 'Nobody finished it last time, so nearby workers are told as usual.'}
+              </p>
+            </div>
+          )}
+
           <section className="rounded-3xl border border-line bg-white p-5 md:p-6">
-            <h2 className="text-lg font-bold">What kind of work?</h2>
+            <h2 className="text-lg font-bold">1. What kind of work?</h2>
             <div className="mt-3 flex flex-wrap gap-2">
               {meta.categories.map((c) => {
                 const Icon = CATEGORY_ICON[c.id];
                 return (
-                  <button key={c.id} onClick={() => setCategory(c.id)} className={clsx('chip', category === c.id && 'chip-on')} aria-pressed={category === c.id}>
+                  <button key={c.id} onClick={() => pickCategory(c.id)} className={clsx('chip', category === c.id && 'chip-on')} aria-pressed={category === c.id}>
                     {Icon && <Icon className="h-4 w-4" aria-hidden />}
                     {c.short}
                   </button>
                 );
               })}
             </div>
-            <label className="label mt-5" htmlFor="title">
-              Shift title
-            </label>
-            <input id="title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={TITLE_IDEAS[category]?.[0]} maxLength={90} />
-            <div className="mt-2 flex flex-wrap gap-2">
-              {TITLE_IDEAS[category]?.map((t) => (
-                <button key={t} onClick={() => setTitle(t)} className="rounded-full bg-mist px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-neel-50">
-                  {t}
-                </button>
-              ))}
-            </div>
-            <label className="label mt-5" htmlFor="desc">
-              What will they do?
-            </label>
-            <textarea id="desc" className="field min-h-[96px]" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Number of guests, tasks, who to report to. Clear details get better workers." maxLength={1200} />
           </section>
 
           <section className="rounded-3xl border border-line bg-white p-5 md:p-6">
-            <h2 className="text-lg font-bold">When, and how many people?</h2>
-            <div className="mt-3 grid gap-4 sm:grid-cols-3">
-              <div>
+            <h2 className="text-lg font-bold">2. When, and how many people?</h2>
+            <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <div className="col-span-2 sm:col-span-1">
                 <label className="label" htmlFor="date">
                   Date
                 </label>
@@ -193,18 +261,15 @@ export default function PostJob() {
                 <input id="end" type="time" className="field" value={end} onChange={(e) => setEnd(e.target.value)} />
               </div>
             </div>
-            <p className="mt-2 text-sm text-slate-600">
-              {hours.toFixed(1).replace('.0', '')} hour shift{minutesAway < 180 && minutesAway > 0 ? `, starting in ${minutesAway} minutes. Turn on urgent search below to fill it fast.` : ''}
-              {minutesAway <= 0 ? '. That time has already passed.' : ''}
-            </p>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <p className={clsx('mt-2 text-sm', problem ? 'font-semibold text-sindoor-600' : 'text-slate-600')}>{problem || `${hours.toFixed(1).replace('.0', '')} hour shift`}</p>
+            <div className="mt-4">
               <Counter label="Workers needed" value={slots} set={setSlots} min={1} max={50} />
-              <Counter label="Standby workers" hint="They step in if someone drops out" value={standby} set={setStandby} min={0} max={10} />
             </div>
+            {soon && <div className="mt-5">{urgentOption}</div>}
           </section>
 
           <section className="rounded-3xl border border-line bg-white p-5 md:p-6">
-            <h2 className="text-lg font-bold">Pay per worker</h2>
+            <h2 className="text-lg font-bold">3. Pay per worker</h2>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <div className="relative">
                 <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold text-slate-400">₹</span>
@@ -220,7 +285,7 @@ export default function PostJob() {
               {sugg && (
                 <div className="flex flex-wrap gap-2">
                   {[sugg.min, sugg.recommended, sugg.max].map((v, i) => (
-                    <button key={v} onClick={() => setPay(v)} className={clsx('chip', payN === v && 'chip-on')}>
+                    <button key={i} onClick={() => setPay(v)} className={clsx('chip', payN === v && 'chip-on')}>
                       {inr(v)}
                       <span className="text-xs opacity-70">{['Low', 'Suggested', 'Fills fastest'][i]}</span>
                     </button>
@@ -233,8 +298,7 @@ export default function PostJob() {
                 <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-haldi-600" />
                 <div>
                   <p>
-                    Workers in {user.city} earn about <span className="font-bold">{inr(sugg.hourly)} an hour</span> for {cat.name.toLowerCase()}, so {inr(sugg.recommended)} for {hours.toFixed(1).replace('.0', '')} hours.
-                    {sugg.factors.length ? ` Includes ${sugg.factors.join(', ').toLowerCase()}.` : ''}
+                    We suggest {inr(sugg.recommended)}: about {inr(sugg.hourly)} an hour for {cat.name.toLowerCase()} in {user.city}.{sugg.factors.length ? ` Includes ${sugg.factors.join(', ').toLowerCase()}.` : ''}
                   </p>
                   {sugg.outlook && (
                     <p className={clsx('mt-1 font-semibold', sugg.outlook.level === 'poor' ? 'text-sindoor-600' : sugg.outlook.level === 'slow' ? 'text-haldi-600' : 'text-mehendi-600')}>
@@ -246,66 +310,97 @@ export default function PostJob() {
             )}
           </section>
 
-          <section className="rounded-3xl border border-line bg-white p-5 md:p-6">
-            <h2 className="text-lg font-bold">Where?</h2>
-            <p className="text-sm text-slate-600">Tap the map to put the pin on the exact entrance. Workers use it for directions and check-in.</p>
-            <div className="mt-3 h-64 overflow-hidden rounded-2xl border border-line">
-              <BaseMap center={loc} zoom={15}>
-                <VenuePin position={loc} />
-                <ClickToPick onPick={setLoc} />
-                <FitBounds points={[loc]} deps="once" maxZoom={15} />
-              </BaseMap>
-            </div>
-            <label className="label mt-4" htmlFor="addr">
-              Address and landmark
-            </label>
-            <div className="relative">
-              <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input id="addr" className="field pl-9" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Building, street, landmark" />
-            </div>
-          </section>
+          <section className="rounded-3xl border border-line bg-white">
+            <button onClick={() => setMore(!more)} aria-expanded={more} className="flex w-full items-center gap-3 rounded-3xl p-5 text-left md:px-6">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-lg font-bold">More options</h2>
+                <p className="flex items-center gap-1.5 text-sm text-slate-600">
+                  <MapPin className="h-4 w-4 shrink-0" aria-hidden />
+                  <span className="truncate">{address || 'Add the address'}</span>
+                </p>
+                <p className="text-sm text-slate-600">
+                  {title || TITLE_IDEAS[category]?.[0]}, {standby} standby
+                </p>
+              </div>
+              <ChevronDown className={clsx('h-5 w-5 shrink-0 text-slate-500 transition', more && 'rotate-180')} aria-hidden />
+            </button>
 
-          <section className="rounded-3xl border border-line bg-white p-5 md:p-6">
-            <h2 className="text-lg font-bold">Requirements and perks</h2>
-            <div className="label mt-3">Requirements</div>
-            <div className="flex flex-wrap gap-2">
-              {REQ_PRESETS.map((r) => (
-                <button key={r} onClick={() => toggle(reqs, setReqs, r)} className={clsx('chip', reqs.includes(r) && 'chip-on')} aria-pressed={reqs.includes(r)}>
-                  {r}
-                </button>
-              ))}
-            </div>
-            <div className="label mt-4">Perks that attract workers</div>
-            <div className="flex flex-wrap gap-2">
-              {PERK_PRESETS.map((r) => (
-                <button key={r} onClick={() => toggle(perks, setPerks, r)} className={clsx('chip', perks.includes(r) && 'chip-on')} aria-pressed={perks.includes(r)}>
-                  {r}
-                </button>
-              ))}
-            </div>
-            <label className="label mt-4" htmlFor="dress">
-              Dress code
-            </label>
-            <input id="dress" className="field" value={dressCode} onChange={(e) => setDressCode(e.target.value)} />
-          </section>
+            {more && (
+              <div className="space-y-7 border-t border-line p-5 md:p-6">
+                <div>
+                  <label className="label" htmlFor="title">
+                    Shift title
+                  </label>
+                  <input id="title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={TITLE_IDEAS[category]?.[0]} maxLength={90} />
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {TITLE_IDEAS[category]?.map((t) => (
+                      <button key={t} onClick={() => setTitle(t)} className="rounded-full bg-mist px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-neel-50">
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="label mt-5" htmlFor="desc">
+                    What will they do?
+                  </label>
+                  <textarea id="desc" className="field min-h-[96px]" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Number of guests, tasks, who to report to. Clear details get better workers." maxLength={1200} />
+                </div>
 
-          <section className="space-y-4 rounded-3xl border border-line bg-white p-5 md:p-6">
-            <h2 className="text-lg font-bold">Hiring options</h2>
-            <Option icon={<Zap className="h-5 w-5 text-mehendi-500" />} title="Let top workers book instantly" body="Gold and Platinum workers (85+ reliability, 4.5★+) are confirmed without waiting for you." checked={instantBook} onChange={setInstantBook} />
-            <Option
-              icon={<Rocket className="h-5 w-5 text-neel-500" />}
-              title={`Feature this shift for ${inr(meta.rules.boostFee)}`}
-              body="Shows at the top of the feed with a highlight for 24 hours."
-              checked={boosted}
-              onChange={setBoosted}
-            />
-            <Option
-              icon={<Siren className="h-5 w-5 text-sindoor-500" />}
-              title={`Urgent search${plan.urgentFee ? ` for ${inr(plan.urgentFee)}` : ', free on your plan'}`}
-              body={`Skips the feed. Online workers nearby get a ${meta.rules.dispatch.offerSeconds}-second offer, widening from ${meta.rules.dispatch.rings[0]} km to ${meta.rules.dispatch.rings[meta.rules.dispatch.rings.length - 1]} km with a bonus that rises each round. Best for shifts starting within a few hours.`}
-              checked={urgent}
-              onChange={setUrgent}
-            />
+                <Counter label="Standby workers" hint="They step in if someone drops out" value={standby} set={setStandby} min={0} max={10} />
+
+                <div>
+                  <label className="label" htmlFor="addr">
+                    Address and landmark
+                  </label>
+                  <div className="relative">
+                    <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input id="addr" className="field pl-9" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Building, street, landmark" />
+                  </div>
+                  <p className="mb-2 mt-3 text-sm text-slate-600">Tap the map to put the pin on the entrance. Workers use it for directions and check-in.</p>
+                  <div className="h-64 overflow-hidden rounded-2xl border border-line">
+                    <BaseMap center={loc} zoom={15}>
+                      <VenuePin position={loc} />
+                      <ClickToPick onPick={setLoc} />
+                      <FitBounds points={[loc]} deps={again?.id || 'once'} maxZoom={15} />
+                    </BaseMap>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="label">Requirements</div>
+                  <div className="flex flex-wrap gap-2">
+                    {REQ_PRESETS.map((r) => (
+                      <button key={r} onClick={() => toggle(reqs, setReqs, r)} className={clsx('chip', reqs.includes(r) && 'chip-on')} aria-pressed={reqs.includes(r)}>
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="label mt-4">Perks that attract workers</div>
+                  <div className="flex flex-wrap gap-2">
+                    {PERK_PRESETS.map((r) => (
+                      <button key={r} onClick={() => toggle(perks, setPerks, r)} className={clsx('chip', perks.includes(r) && 'chip-on')} aria-pressed={perks.includes(r)}>
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="label mt-4" htmlFor="dress">
+                    Dress code
+                  </label>
+                  <input id="dress" className="field" value={dressCode} onChange={(e) => setDressCode(e.target.value)} />
+                </div>
+
+                <div className="space-y-4">
+                  <Option
+                    icon={<Zap className="h-5 w-5 text-mehendi-500" />}
+                    title="Let checked workers book in one tap"
+                    body={`Workers with a checked ID and ${meta.rules.instantBook.minReliability}+ reliability get the spot without waiting for you. Turn it off to approve each person yourself.`}
+                    checked={instantBook}
+                    onChange={setInstantBook}
+                  />
+                  <Option icon={<Rocket className="h-5 w-5 text-neel-500" />} title={`Feature this shift for ${inr(meta.rules.boostFee)}`} body="Shows at the top of the feed with a highlight for 24 hours." checked={boosted} onChange={setBoosted} />
+                  {!soon && urgentOption}
+                </div>
+              </div>
+            )}
           </section>
         </div>
 
@@ -323,18 +418,32 @@ export default function PostJob() {
               </div>
             </dl>
             <p className="text-xs text-slate-500">
-              Nothing is charged now. Each worker's wage is held in escrow when you confirm them, and paid out only after you close the shift. Your wallet has {inr(user.wallet.balance)}.
+              {extras ? `${inr(extras)} is charged when you post. ` : 'Nothing is charged now. '}A worker's wage is locked in your wallet when they book, and paid when you close the shift. If someone does not come, you get it back.
             </p>
-            {wages > user.wallet.balance && <p className="rounded-xl bg-haldi-50 p-3 text-xs text-haldi-600">Top up your wallet before confirming everyone, or the last confirmations will be blocked.</p>}
-            <Button size="lg" className="w-full" onClick={submit} loading={busy} disabled={hours <= 0 || minutesAway <= -5}>
-              {urgent ? 'Post and start urgent search' : 'Post shift'}
-            </Button>
+            {covered < slots && (
+              <p className="rounded-xl bg-haldi-50 p-3 text-xs text-haldi-600">
+                Your wallet has {inr(user.wallet.balance)}, enough for {covered} of {slots} workers.{' '}
+                <Link to="/e/wallet" className="font-bold underline">
+                  Add money
+                </Link>{' '}
+                so everyone can book.
+              </p>
+            )}
+            <div className="max-lg:hidden">{postButton}</div>
             <p className="text-center text-xs text-slate-500">
               {plan.name} plan: {plan.monthlyPosts > 999 ? 'unlimited posts' : `${plan.monthlyPosts} posts a month`}
             </p>
           </div>
         </aside>
       </div>
+
+      <ActionBar>
+        <div className="shrink-0">
+          <div className="text-xs text-slate-500">Total if filled</div>
+          <div className="num font-display text-2xl font-extrabold leading-tight">{inr(total)}</div>
+        </div>
+        <div className="min-w-0 flex-1">{postButton}</div>
+      </ActionBar>
     </div>
   );
 }

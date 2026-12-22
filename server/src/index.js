@@ -58,6 +58,10 @@ app.use(errorHandler);
 const server = http.createServer(app);
 initRealtime(server);
 startScheduler();
+for (const u of db.users) {
+  if (u.onboarded && u.profile?.verification === 'pending') u.profile.verification = 'verified';
+  if (u.onboarded && u.business?.verification === 'pending') u.business.verification = 'verified';
+}
 resumeDispatches();
 resumeBotJourneys();
 if (!args.includes('--seed-only')) {

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { AlertOctagon, ChevronRight, FlaskConical, List, LocateFixed, Map as MapIcon, Navigation, RefreshCw, Search, Zap } from 'lucide-react';
+import { AlertOctagon, ChevronRight, FlaskConical, List, LocateFixed, Map as MapIcon, Navigation, RefreshCw, Search, Zap, SlidersHorizontal } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { useGeolocation, useNow } from '../../lib/geo';
 import { inr, timeFmt, dayLabel, untilLabel, STATUS_LABEL } from '../../lib/format';
+import { bookLabel, useBook } from '../../lib/book';
 import { Badge, Button, Empty, Segmented, Toggle, Spinner } from '../../components/ui';
 import { JobTicket } from '../../components/JobTicket';
 import { BaseMap, JobPin, PersonPin, FitBounds } from '../../components/MapView';
@@ -34,6 +35,7 @@ export default function WorkerHome() {
   const [sort, setSort] = useState('best');
   const [radius, setRadius] = useState(user.profile?.radiusKm && user.profile.radiusKm > 10 ? user.profile.radiusKm : 15);
   const [q, setQ] = useState('');
+  const [filters, setFilters] = useState(false); // phones only: search, sort and distance stay folded
   const [view, setView] = useState<'list' | 'map'>('list');
   const [feed, setFeed] = useState<Feed | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,6 +44,9 @@ export default function WorkerHome() {
   const [busy, setBusy] = useState<string | null>(null);
   const [onlineBusy, setOnlineBusy] = useState(false);
   useNow(30000);
+  const { book, busy: booking } = useBook((jobId, b) =>
+    setFeed((f) => f && { ...f, jobs: f.jobs.map((j) => (j.id === jobId ? { ...j, applied: j.applied + 1, myBooking: { id: b.id, status: b.status, bonus: 0 } } : j)) }),
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -58,7 +63,9 @@ export default function WorkerHome() {
     } finally {
       setLoading(false);
     }
-  }, [origin, radius, sort, category, q]);
+    // the Book buttons switch on once the ID check passes, so load again then
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [origin, radius, sort, category, q, user.verified]);
 
   useEffect(() => {
     const t = setTimeout(load, q ? 300 : 0);
@@ -122,17 +129,22 @@ export default function WorkerHome() {
     }
   };
 
-  const jobs = feed?.jobs || [];
+  // what can be booked now comes first; shifts already held or clashing go last
+  const jobs = useMemo(() => {
+    const all = feed?.jobs || [];
+    const free = (j: Job) => !j.myBooking && !j.clash;
+    return [...all.filter(free), ...all.filter((j) => !free(j))];
+  }, [feed]);
   const center = origin || feed?.origin || { lat: 28.61, lng: 77.2 };
   const suspended = user.trust?.suspended;
   const firstName = user.name.split(' ')[0];
   const mapPoints = useMemo(() => [center, ...jobs.slice(0, 40).map((j) => j.location)], [center, jobs]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold md:text-4xl">Namaste, {firstName}</h1>
+          <h1 className="text-2xl font-extrabold md:text-4xl">Namaste, {firstName}</h1>
           <button onClick={locate} className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-neel-600">
             <LocateFixed className="h-4 w-4" />
             {geo.loading ? 'Finding you…' : `Shifts near ${feed?.city || user.city}`}
@@ -160,42 +172,48 @@ export default function WorkerHome() {
         </div>
       )}
 
-      <div className={clsx('flex items-center justify-between gap-4 rounded-2xl p-4 md:hidden', user.online ? 'bg-mehendi-500 text-white' : 'bg-white')}>
+      <div className={clsx('flex items-center justify-between gap-4 rounded-2xl px-4 py-2.5 md:hidden', user.online ? 'bg-mehendi-500 text-white' : 'bg-white')}>
         <div>
-          <div className="flex items-center gap-2 font-display text-lg font-bold">
+          <div className="flex items-center gap-2 font-display font-bold">
             {user.online && <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" />}
             {user.online ? 'Available now' : 'You are offline'}
           </div>
-          <p className={clsx('text-sm', user.online ? 'text-mehendi-50' : 'text-slate-600')}>{user.online ? 'Urgent shifts nearby will pop up here.' : 'Go online to get urgent shifts with a bonus.'}</p>
+          <p className={clsx('text-sm', user.online ? 'text-mehendi-50' : 'text-slate-600')}>{user.online ? 'Urgent shifts nearby will pop up here.' : 'Go online for urgent shifts.'}</p>
         </div>
         <Toggle checked={user.online} onChange={goOnline} disabled={onlineBusy || suspended} label="Available for urgent shifts" />
       </div>
 
+      {!user.verified && !suspended && (
+        <p className="flex items-center gap-2 rounded-2xl bg-haldi-50 px-4 py-3 text-sm font-semibold text-haldi-600" role="status">
+          <Spinner className="h-4 w-4" />
+          Checking your ID. The Book buttons turn on by themselves in a moment.
+        </p>
+      )}
+
       {next && next.job && (
-        <Link to={`/w/shifts/${next.id}`} className="flex items-center gap-4 rounded-2xl bg-neel-600 p-4 text-white transition hover:bg-neel-700 md:p-5">
-          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/10">
+        <Link to={`/w/shifts/${next.id}`} className="flex items-center gap-3 rounded-2xl bg-neel-600 px-4 py-3 text-white transition hover:bg-neel-700 md:gap-4 md:p-5">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10">
             <Navigation className="h-6 w-6 text-haldi-300" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-sm text-neel-100">
               Your next shift, {STATUS_LABEL[next.status].toLowerCase()}, {untilLabel(next.job.startAt)}
             </div>
-            <div className="truncate font-display text-lg font-bold">{next.job.title}</div>
-            <div className="truncate text-sm text-neel-100">
+            <div className="truncate font-display font-bold md:text-lg">{next.job.title}</div>
+            <div className="hidden truncate text-sm text-neel-100 sm:block">
               {next.job.employer?.name}, {dayLabel(next.job.startAt)} {timeFmt(next.job.startAt)}
             </div>
           </div>
           <div className="hidden text-right sm:block">
             <div className="num font-display text-2xl font-extrabold">{inr(next.job.pay + (next.bonus || 0))}</div>
-            <div className="text-xs text-neel-100">{next.status === 'confirmed' ? 'Tap to start journey' : 'Open live view'}</div>
+            <div className="text-xs text-neel-100">{next.status === 'confirmed' ? 'Tap when you leave' : 'Open live view'}</div>
           </div>
           <ChevronRight className="h-5 w-5 shrink-0" />
         </Link>
       )}
 
       <div className="space-y-3">
-        {/* Phone: search + list/map on one line, filters on the next. Wider: one line. */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={clsx('flex flex-wrap items-center gap-2', !filters && 'max-sm:hidden')}>
           <div className="relative min-w-0 flex-1 sm:min-w-[200px]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input className="field pl-9" placeholder="Search shifts, businesses or areas" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search shifts" />
@@ -218,17 +236,12 @@ export default function WorkerHome() {
               <RefreshCw className={clsx('h-4 w-4', loading && 'animate-spin')} />
             </button>
           </div>
-          <Segmented
-            className="sm:order-last lg:hidden"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: 'list', label: <List className="h-4 w-4" aria-label="List" /> },
-              { value: 'map', label: <MapIcon className="h-4 w-4" aria-label="Map" /> },
-            ]}
-          />
         </div>
         <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+          <button onClick={() => setFilters(!filters)} className="chip shrink-0 sm:hidden" aria-expanded={filters}>
+            <SlidersHorizontal className="h-4 w-4" aria-hidden />
+            Filter
+          </button>
           <button onClick={() => setCategory('all')} className={clsx('chip shrink-0', category === 'all' && 'chip-on')}>
             All shifts
           </button>
@@ -244,12 +257,24 @@ export default function WorkerHome() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_460px]">
+      <div className="flex items-center justify-between gap-3 text-sm text-slate-600">
+        <span className="inline-flex items-center gap-2">
+          {loading ? 'Looking for shifts…' : `${feed?.total ?? 0} shifts within ${radius} km`}
+          {loading && <Spinner className="h-4 w-4" />}
+        </span>
+        <Segmented
+          className="lg:hidden"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'list', label: <List className="h-4 w-4" aria-label="List" /> },
+            { value: 'map', label: <MapIcon className="h-4 w-4" aria-label="Map" /> },
+          ]}
+        />
+      </div>
+
+      <div className="!mt-3 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_460px]">
         <div className={clsx('space-y-4', view === 'map' && 'hidden lg:block')}>
-          <div className="flex items-center justify-between text-sm text-slate-600">
-            <span>{loading ? 'Looking for shifts…' : `${feed?.total ?? 0} shifts within ${radius} km`}</span>
-            {loading && <Spinner className="h-4 w-4" />}
-          </div>
           {!loading && jobs.length === 0 && (
             <Empty
               icon={<Search className="h-8 w-8" />}
@@ -270,7 +295,20 @@ export default function WorkerHome() {
             />
           )}
           {jobs.map((j) => (
-            <JobTicket key={j.id} job={j} to={`/w/jobs/${j.id}`} active={hover === j.id} onHover={setHover} />
+            <JobTicket
+              key={j.id}
+              job={j}
+              to={`/w/jobs/${j.id}`}
+              active={hover === j.id}
+              onHover={setHover}
+              action={
+                j.myBooking || j.locked || j.clash ? undefined : (
+                  <Button variant={j.bookable ? 'primary' : 'outline'} className="w-full !px-2 !text-sm" onClick={() => book(j)} loading={booking === j.id} disabled={suspended || !!booking} aria-label={`${bookLabel(j)}: ${j.title}, ${inr(j.pay)}`}>
+                    {bookLabel(j)}
+                  </Button>
+                )
+              }
+            />
           ))}
         </div>
 

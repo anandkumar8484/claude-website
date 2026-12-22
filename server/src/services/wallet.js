@@ -97,6 +97,20 @@ export function withdraw(worker, amount, instant, fee) {
   save();
 }
 
+// Shift pay goes straight to the worker's UPI, free, unless they switched it off.
+// Never sends more than the wallet holds, so an unpaid fine is settled first.
+export function autoPayout(worker, amount, meta) {
+  const upi = worker.profile?.upi;
+  if (!upi || worker.profile.autoPayout === false) return 0;
+  const send = Math.round(Math.min(amount, walletOf(worker).balance));
+  if (send < 1) return 0;
+  walletOf(worker).balance -= send;
+  record(worker.id, 'withdrawal', -send, { note: `Sent to ${upi}`, ...meta });
+  pushWallet(worker);
+  save();
+  return send;
+}
+
 export function transactionsFor(userId, limit = 80) {
   const out = [];
   for (let i = db.transactions.length - 1; i >= 0 && out.length < limit; i--) {

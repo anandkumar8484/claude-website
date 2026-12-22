@@ -67,8 +67,34 @@ export function cancelRuleFor(hoursBefore) {
   return RULES.cancellation.find((r) => hoursBefore >= r.minHours);
 }
 
-export function previewCancel(worker, job, reason) {
+// One-tap booking is open to every worker with a checked ID and a decent record.
+// People the business has invited back only need the checked ID.
+export function canBookInstantly(u, job) {
+  if (u.role !== 'worker' || !u.onboarded || isSuspended(u) || u.profile?.verification !== 'verified') return false;
+  return isInvited(u, job) || statsOf(u).reliability >= RULES.instantBook.minReliability;
+}
+export const isInvited = (u, job) => !!job?.invited?.includes(u.id);
+
+// A wrong tap should not cost money: one-tap bookings can be undone for a few minutes
+export function undoUntil(b) {
+  return b?.source === 'instant' && b.status === 'confirmed' ? b.confirmedAt + RULES.undoMinutes * 60000 : 0;
+}
+
+export function previewCancel(worker, job, reason, booking = null) {
   const hoursBefore = (job.startAt - Date.now()) / 3600000;
+  if (undoUntil(booking) > Date.now()) {
+    return {
+      rule: 'undo',
+      label: `Free: you booked this less than ${RULES.undoMinutes} minutes ago`,
+      hoursBefore: Math.max(0, +hoursBefore.toFixed(1)),
+      fine: 0,
+      waived: false,
+      reliability: 0,
+      strike: false,
+      strikesAfter: activeStrikes(worker).length,
+      willSuspend: false,
+    };
+  }
   const rule = cancelRuleFor(hoursBefore);
   const s = statsOf(worker);
   const canWaive =
@@ -141,13 +167,22 @@ export function rewardShift(worker, { onTime }) {
   }
 }
 
-export function addRating(target, stars, { byName, text, tags = [], jobTitle }) {
+export function addRating(target, stars, { byName, text, tags = [], jobTitle, at = Date.now() }, prev = null) {
   const s = statsOf(target);
   const r = s.rating;
+  if (prev) {
+    // correcting a rating given moments ago: swap it, do not count it twice
+    r.avg = +((r.avg * r.count - prev.stars + stars) / r.count).toFixed(2);
+    const review = target.reviews?.find((v) => v.at === prev.at && v.byName === byName);
+    if (review) Object.assign(review, { stars, text, tags, at });
+    if (target.role === 'worker') s.reliability = clamp(s.reliability + ((stars === 5) - (prev.stars === 5)) * RULES.fiveStarReward);
+    save();
+    return;
+  }
   r.avg = +((r.avg * r.count + stars) / (r.count + 1)).toFixed(2);
   r.count += 1;
   target.reviews ??= [];
-  target.reviews.unshift({ stars, text, tags, byName, jobTitle, at: Date.now() });
+  target.reviews.unshift({ stars, text, tags, byName, jobTitle, at });
   target.reviews = target.reviews.slice(0, 25);
   if (target.role === 'worker' && stars === 5) s.reliability = clamp(s.reliability + RULES.fiveStarReward);
   save();

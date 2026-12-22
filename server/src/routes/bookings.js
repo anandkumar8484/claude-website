@@ -81,7 +81,7 @@ r.post('/bookings/:id/reject', auth, ah((req, res) => {
 r.get('/bookings/:id/cancel-preview', auth, ah((req, res) => {
   const { b, job } = load(req, { as: 'worker' });
   if (['applied', 'standby'].includes(b.status)) return res.json({ preview: { rule: 'withdraw', label: 'Withdraw application', fine: 0, reliability: 0, strike: false } });
-  res.json({ preview: previewCancel(getUser(b.workerId), job, req.query.reason) });
+  res.json({ preview: previewCancel(getUser(b.workerId), job, req.query.reason, b) });
 }));
 
 r.post('/bookings/:id/cancel', auth, ah((req, res) => {
@@ -112,8 +112,9 @@ r.post('/bookings/:id/arrived', auth, ah((req, res) => {
 }));
 
 r.post('/bookings/:id/check-in', auth, ah((req, res) => {
-  const { b } = load(req, { as: 'worker' });
-  checkIn(b, req.body.code);
+  const { b, isEmployer } = load(req);
+  const at = Number.isFinite(num(req.body.lat, NaN)) ? { lat: num(req.body.lat), lng: num(req.body.lng) } : null;
+  checkIn(b, req.body.code, { pos: at, byEmployer: isEmployer });
   send(res, b, req.user);
 }));
 

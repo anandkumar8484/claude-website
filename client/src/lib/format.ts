@@ -5,6 +5,9 @@ export const inr = (n: number | undefined | null) => {
   return `${v < 0 ? '−' : ''}₹${Math.abs(v).toLocaleString('en-IN')}`;
 };
 
+// A full Indian mobile number: 10 digits, starting with 6 to 9.
+export const validMobile = (n: string) => /^[6-9]\d{9}$/.test(n);
+
 export const timeFmt = (ms: number) => new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -99,7 +102,7 @@ export const TXN_LABEL: Record<string, string> = {
   bonus: 'Urgent fill bonus',
   reward: 'Reward bonus',
   compensation: 'Late-cancellation compensation',
-  withdrawal: 'Withdrawn to UPI',
+  withdrawal: 'Sent to UPI',
   penalty: 'Cancellation fine',
   payout_fee: 'Instant payout fee',
   topup: 'Wallet top-up',

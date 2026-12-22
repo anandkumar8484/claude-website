@@ -43,7 +43,8 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/research" element={<Research />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/onboarding" element={!user ? <Navigate to="/login" replace /> : user.onboarded ? <Navigate to={homeFor(user.role)} replace /> : <Onboarding />} />
+        {/* finishing sign-up lands here: a business goes straight to posting its first shift */}
+        <Route path="/onboarding" element={!user ? <Navigate to="/login" replace /> : user.onboarded ? <Navigate to={user.role === 'employer' ? '/e/post' : homeFor(user.role)} replace /> : <Onboarding />} />
 
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>

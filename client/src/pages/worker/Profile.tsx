@@ -5,7 +5,7 @@ import { Bell, BadgeCheck, CheckCircle2, GraduationCap, LogOut, ShieldAlert } fr
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
-import { inr, relTime } from '../../lib/format';
+import { inr, relTime, validMobile } from '../../lib/format';
 import { Avatar, Button, ReliabilityMeter, Stars, TierBadge, Toggle } from '../../components/ui';
 import { CATEGORY_ICON } from '../../lib/categories';
 import type { Me } from '../../lib/types';
@@ -27,6 +27,7 @@ export default function WorkerProfile() {
   const nav = useNavigate();
   const [skills, setSkills] = useState<string[]>(user.profile?.skills || []);
   const [upi, setUpi] = useState(user.profile?.upi || '');
+  const [emergency, setEmergency] = useState(user.profile?.emergencyContact || '');
   const [radius, setRadius] = useState(user.profile?.radiusKm || 10);
   const [alerts, setAlerts] = useState(user.alerts || { enabled: true, categories: user.profile?.skills || [], radiusKm: 15, minPay: 0 });
   const [busy, setBusy] = useState(false);
@@ -39,7 +40,7 @@ export default function WorkerProfile() {
     }
     setBusy(true);
     try {
-      const { user: u } = await api.patch<{ user: Me }>('/me', { profile: { skills, upi, radiusKm: radius }, alerts });
+      const { user: u } = await api.patch<{ user: Me }>('/me', { profile: { skills, upi, radiusKm: radius, emergencyContact: emergency }, alerts });
       setUser(u);
       toast({ title: 'Profile saved', tone: 'green' });
     } catch (e) {
@@ -197,6 +198,13 @@ export default function WorkerProfile() {
               UPI ID for payouts
             </label>
             <input id="upi" className="field" value={upi} onChange={(e) => setUpi(e.target.value.trim())} placeholder="name@bank" />
+          </div>
+          <div>
+            <label className="label" htmlFor="emergency">
+              Emergency contact number
+            </label>
+            <input id="emergency" className="field" inputMode="numeric" value={emergency} onChange={(e) => setEmergency(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="Used only if you press SOS" />
+            {emergency && !validMobile(emergency) && <p className="mt-1 text-sm text-sindoor-600">Enter the full 10-digit mobile number, or SOS cannot text it.</p>}
           </div>
         </div>
       </section>

@@ -2,10 +2,11 @@ import { Router } from 'express';
 import { db, save, getUser, getJob } from '../db.js';
 import { HttpError } from '../core.js';
 import { ah, auth } from '../http.js';
-import { conversationsFor, canAccessConvo, messagesFor, postMessage, markRead } from '../services/chat.js';
+import { conversationsFor, canAccessConvo, messagesFor, postMessage, systemMessage, markRead } from '../services/chat.js';
 import { employerMini, publicUser } from '../services/views.js';
 
 const r = Router();
+const PHONE = /(?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/g; // Indian mobile numbers
 const fail = (s, m) => {
   throw new HttpError(s, m);
 };
@@ -44,7 +45,11 @@ r.post(
     if (!b) fail(404, 'Conversation not found.');
     const text = String(req.body.text || '').trim();
     if (!text) fail(400, 'Type a message first.');
-    res.json({ message: postMessage(b, req.user, text) });
+    // Numbers stay private, and a deal made outside the app has no replacement or pay protection
+    const safe = text.replace(PHONE, '[number hidden]');
+    const message = postMessage(b, req.user, safe);
+    if (safe !== text) systemMessage(b, 'Phone numbers are hidden. Use Call in the app instead. Replacement cover and same-night pay only work for shifts booked here.');
+    res.json({ message });
   }),
 );
 

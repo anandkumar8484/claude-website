@@ -11,10 +11,10 @@ import { db, uid, save, getUser, getJob, bookingsForJob } from '../db.js';
 import { RULES, PLANS } from '../config.js';
 import { HttpError, emitTo, emitJob, emitAdmin, notify, logEvent } from '../core.js';
 import { haversineKm, etaMinutes, roadKm, pickTravelMode } from '../geo.js';
-import { holdEscrow, refundEscrow, releaseEscrow, chargeToPlatform, payFromPlatform, transfer, walletOf } from './wallet.js';
+import { holdEscrow, refundEscrow, releaseEscrow, chargeToPlatform, payFromPlatform, transfer, walletOf, autoPayout } from './wallet.js';
 import { checkRewards } from './rewards.js';
-import { statsOf, isSuspended, isPriorityTier, previewCancel, applyPenalty, rewardShift, addRating, matchScore } from './reliability.js';
-import { bookingView, jobView, jobCounts, LIVE_STATES, CONFIRMED_STATES } from './views.js';
+import { statsOf, isSuspended, isPriorityTier, isInvited, canBookInstantly, undoUntil, previewCancel, applyPenalty, rewardShift, addRating, matchScore } from './reliability.js';
+import { bookingView, jobView, jobCounts, overlapping, LIVE_STATES, CONFIRMED_STATES } from './views.js';
 import { systemMessage, postMessage } from './chat.js';
 import { startDispatch, stopDispatchForJob } from './dispatch.js';
 import { botEmployerReview, botEmployerOnArrived, botEmployerOnCheckIn, botWorkerOnConfirmed } from './bots.js';
@@ -55,14 +55,6 @@ export function emitJobUpdate(job) {
   emitJob(job.id, 'job:update', jobView(job, null));
 }
 
-function overlapping(worker, job) {
-  return db.bookings.find((b) => {
-    if (b.workerId !== worker.id || b.jobId === job.id || !LIVE_STATES.includes(b.status)) return false;
-    const j = getJob(b.jobId);
-    return j && j.startAt < job.endAt && j.endAt > job.startAt;
-  });
-}
-
 export function newBooking(job, worker, { status = 'applied', note = '' } = {}) {
   const { score, distanceKm } = matchScore(worker, job);
   const b = {
@@ -91,7 +83,7 @@ export function applyToJob(worker, job, note = '') {
   if (job.startAt < Date.now()) fail(409, 'This shift has already started.');
   const existing = db.bookings.find((b) => b.jobId === job.id && b.workerId === worker.id && !['withdrawn'].includes(b.status));
   if (existing) fail(409, existing.status === 'rejected' ? 'The employer has already picked other workers for this shift.' : 'You have already applied to this shift.');
-  if (job.earlyAccessUntil > Date.now() && !job.urgent && !isPriorityTier(worker)) {
+  if (job.earlyAccessUntil > Date.now() && !job.urgent && !isPriorityTier(worker) && !isInvited(worker, job)) {
     const mins = Math.ceil((job.earlyAccessUntil - Date.now()) / 60000);
     fail(403, `Gold and Platinum workers get first pick of new shifts. This one opens for you in ${mins} min.`);
   }
@@ -102,22 +94,30 @@ export function applyToJob(worker, job, note = '') {
   const employer = getUser(job.employerId);
   const s = statsOf(worker);
   let instant = false;
-  if (job.instantBook && isPriorityTier(worker) && jobCounts(job).slotsLeft > 0 && walletOf(employer).balance >= job.pay) {
+  const wouldBook = job.instantBook && canBookInstantly(worker, job) && jobCounts(job).slotsLeft > 0;
+  const short = Math.ceil(job.pay - walletOf(employer).balance);
+  if (wouldBook && short <= 0) {
     confirmBooking(b, job, { source: 'instant' });
     instant = true;
+    notify(employer.id, {
+      type: 'applicant',
+      title: `${worker.name} booked your shift`,
+      body: `${s.rating.count ? `${s.rating.avg.toFixed(1)}★, ` : ''}${s.reliability}% reliable, ${b.distanceKm} km away. ${jobCounts(job).slotsLeft ? `${jobCounts(job).slotsLeft} spots left` : 'All spots are filled'} for ${job.title}.`,
+      link: `/e/jobs/${job.id}`,
+    });
   } else {
     notify(employer.id, {
       type: 'applicant',
       title: `New applicant: ${worker.name}`,
-      body: `${s.rating.count ? `${s.rating.avg.toFixed(1)}★, ` : ''}${s.reliability}% reliable, ${b.distanceKm} km away. ${job.title}.`,
-      link: `/e/jobs/${job.id}`,
+      body: `${s.rating.count ? `${s.rating.avg.toFixed(1)}★, ` : ''}${s.reliability}% reliable, ${b.distanceKm} km away. ${job.title}.${wouldBook ? ` Add ₹${short} to your wallet to confirm them.` : ''}`,
+      link: `/e/jobs/${job.id}?tab=applicants`,
     });
     systemMessage(b, `${worker.name} applied for this shift.${b.note ? ` Note: "${b.note}"` : ''}`);
     if (employer.isBot) botEmployerReview(b);
   }
   emitBooking(b);
   emitJobUpdate(job);
-  logEvent('applied', `${worker.name} applied to ${job.title} (${job.city})${instant ? ' with instant book' : ''}`, { jobId: job.id });
+  logEvent('applied', `${worker.name} applied to ${job.title} (${job.city})${instant ? ' and was booked in one tap' : ''}`, { jobId: job.id });
   save();
   return b;
 }
@@ -149,7 +149,7 @@ export function confirmBooking(b, job, { bonus = 0, source = 'employer', allowNe
   });
   systemMessage(
     b,
-    `Shift confirmed${source === 'instant' ? ' with instant book' : ''}. ₹${job.pay} is held in escrow${bonus ? ` plus a ₹${bonus} urgent bonus` : ''} and is paid out as soon as the shift is closed.`,
+    `Shift confirmed${source === 'instant' ? ' in one tap' : ''}. ₹${job.pay} is held in escrow${bonus ? ` plus a ₹${bonus} urgent bonus` : ''} and is paid out as soon as the shift is closed.`,
   );
   emitBooking(b);
   emitJobUpdate(job);
@@ -211,7 +211,20 @@ export function cancelByWorker(b, reason = 'other', note = '') {
     return { penalty: null, withdrawn: true };
   }
   if (!['confirmed', 'on_the_way', 'arrived'].includes(b.status)) fail(409, 'This shift can no longer be cancelled.');
-  const p = previewCancel(worker, job, reason);
+  // Wrong tap: undo the booking as if it never happened, no fine and no record
+  if (undoUntil(b) > Date.now()) {
+    refundEscrow(employer, b.escrow, { jobId: job.id, bookingId: b.id });
+    b.escrow = 0;
+    b.status = 'withdrawn';
+    if (job.status === 'filled') job.status = 'open';
+    notify(employer.id, { type: 'applicant', title: `${worker.name} undid their booking`, body: `The spot is open again for ${job.title}. Your ₹${job.pay} is back in your wallet.`, link: `/e/jobs/${job.id}` });
+    systemMessage(b, `${worker.name} undid this booking a few minutes after making it.`);
+    emitBooking(b);
+    emitJobUpdate(job);
+    save();
+    return { penalty: null, withdrawn: true, undone: true };
+  }
+  const p = previewCancel(worker, job, reason, b);
   refundEscrow(employer, b.escrow, { jobId: job.id, bookingId: b.id });
   b.escrow = 0;
   b.status = 'cancelled';
@@ -257,7 +270,9 @@ export function markNoShow(b, { by = 'system' } = {}) {
   const job = getJob(b.jobId);
   const worker = getUser(b.workerId);
   const employer = getUser(b.employerId);
-  if (!['confirmed', 'on_the_way'].includes(b.status)) fail(409, 'Only confirmed workers who have not arrived can be marked as no-show.');
+  // reached the venue but never checked in: the business can say so once the shift is over
+  const neverWorked = b.status === 'arrived' && by === 'employer' && Date.now() > job.endAt;
+  if (!['confirmed', 'on_the_way'].includes(b.status) && !neverWorked) fail(409, 'Only confirmed workers who have not arrived can be marked as no-show.');
   refundEscrow(employer, b.escrow, { jobId: job.id, bookingId: b.id });
   b.escrow = 0;
   b.status = 'no_show';
@@ -268,8 +283,8 @@ export function markNoShow(b, { by = 'system' } = {}) {
   notify(employer.id, {
     type: 'cancel',
     priority: 'high',
-    title: `${worker.name} did not show up`,
-    body: 'Your wages are back in your wallet and we are dispatching a replacement right now. The urgent bonus is paid from the no-show fine.',
+    title: neverWorked ? `${worker.name} marked as did not work` : `${worker.name} did not show up`,
+    body: neverWorked ? 'Their wage is back in your wallet.' : 'Your wages are back in your wallet and we are dispatching a replacement right now. The urgent bonus is paid from the no-show fine.',
     link: `/e/jobs/${job.id}`,
   });
   systemMessage(b, `${worker.name} was marked as a no-show${by === 'employer' ? ' by the employer' : ''}.`);
@@ -319,6 +334,8 @@ export function cancelByEmployer(b, reason = 'Plans changed') {
 }
 
 export function cancelJob(job) {
+  // people already at work must be paid, so the shift is finished, not cancelled
+  if (bookingsForJob(job.id).some((b) => b.status === 'checked_in')) fail(409, 'Someone is already working on this shift. Finish it and pay them instead.');
   for (const b of bookingsForJob(job.id)) {
     if (['confirmed', 'on_the_way', 'arrived'].includes(b.status)) cancelByEmployer(b, 'Shift cancelled');
     else if (['applied', 'standby'].includes(b.status)) rejectBooking(b);
@@ -389,13 +406,16 @@ export function updateWorkerLocation(worker, b, pos, etaOverride) {
   emitAdmin('admin:location', { id: worker.id, name: worker.name, lat: worker.location.lat, lng: worker.location.lng, live: !!b });
 }
 
+function mustBeAtVenue(at, job) {
+  const meters = Math.round(haversineKm(at, job.location) * 1000);
+  if (meters > RULES.geofenceMeters) fail(400, `You are ${meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${meters} m`} from the venue. Get within ${RULES.geofenceMeters} m first.`);
+}
+
 export function markArrived(b, pos) {
   if (!['on_the_way', 'confirmed'].includes(b.status)) fail(409, 'You can mark arrival only while on the way.');
   const job = getJob(b.jobId);
   const worker = getUser(b.workerId);
-  const at = pos || worker.location;
-  const meters = Math.round(haversineKm(at, job.location) * 1000);
-  if (meters > RULES.geofenceMeters) fail(400, `You are ${meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${meters} m`} from the venue. Get within ${RULES.geofenceMeters} m to mark arrival.`);
+  mustBeAtVenue(pos || worker.location, job);
   if (b.status === 'confirmed') b.startedAt = Date.now();
   b.status = 'arrived';
   b.arrivedAt = Date.now();
@@ -415,11 +435,34 @@ export function markArrived(b, pos) {
   return b;
 }
 
-export function checkIn(b, code) {
-  if (b.status !== 'arrived') fail(409, 'Mark that you have arrived before checking in.');
+// One step at the door. The venue's code proves the worker is there, so there is no
+// separate "I have arrived" tap: entering it marks arrival and starts the shift.
+// If the worker has no phone or signal, the business can check them in instead.
+export function checkIn(b, code, { pos = null, byEmployer = false } = {}) {
+  if (!['confirmed', 'on_the_way', 'arrived'].includes(b.status)) fail(409, 'This shift is not waiting for a check-in.');
   const job = getJob(b.jobId);
   const worker = getUser(b.workerId);
-  if (String(code).trim() !== String(job.checkinCode)) fail(400, 'That code is not right. Ask the manager at the venue for the 4-digit check-in code.');
+  const early = b.status !== 'arrived';
+  if (early && job.startAt - Date.now() > RULES.checkInOpensHours * 3600000) fail(409, `Check-in opens ${RULES.checkInOpensHours} hours before the shift starts.`);
+  if (!byEmployer) {
+    if (b.codeLockedUntil > Date.now()) fail(429, 'Too many wrong codes. Wait 10 minutes, or ask the manager to check you in from their app.');
+    if (String(code).trim() !== String(job.checkinCode)) {
+      b.codeMisses = (b.codeMisses || 0) + 1;
+      if (b.codeMisses >= RULES.codeTries) {
+        b.codeMisses = 0;
+        b.codeLockedUntil = Date.now() + 10 * 60000;
+      }
+      save();
+      fail(400, 'That code is not right. Ask the manager at the venue for the 4-digit check-in code.');
+    }
+    if (early && pos) mustBeAtVenue(pos, job);
+  }
+  if (early) {
+    b.startedAt ??= Date.now();
+    b.arrivedAt = Date.now();
+    b.eta = 0;
+  }
+  b.checkInBy = byEmployer ? 'employer' : early && !pos ? 'code' : 'code_gps';
   b.status = 'checked_in';
   b.checkInAt = Date.now();
   const lateMin = Math.round((b.checkInAt - job.startAt) / 60000);
@@ -451,7 +494,9 @@ export function completeBooking(b, { auto = false } = {}) {
   chargeToPlatform(employer, 'fee', fee, { jobId: job.id, bookingId: b.id, note: `${Math.round(plan.feePct * 100)}% service fee` });
   if (b.bonus) payFromPlatform(worker, 'bonus', b.bonus, { jobId: job.id, bookingId: b.id, note: 'Urgent shift bonus' });
   const paid = b.escrow + (b.bonus || 0);
+  const sent = autoPayout(worker, paid, { jobId: job.id, bookingId: b.id });
   b.paid = paid;
+  b.payout = sent;
   b.fee = fee;
   b.escrow = 0;
   b.status = 'completed';
@@ -463,8 +508,8 @@ export function completeBooking(b, { auto = false } = {}) {
   notify(worker.id, {
     type: 'payment',
     priority: 'high',
-    title: `₹${paid} added to your wallet`,
-    body: `${job.title} is done${auto ? ' (closed automatically)' : ''}. Rate ${employerName(job)} to help other workers.`,
+    title: sent ? `₹${sent} sent to your UPI` : `₹${paid} added to your wallet`,
+    body: `${job.title} is done${auto ? ' (closed automatically)' : ''}.${sent && sent < paid ? ` ₹${paid - sent} cleared what you owed.` : ''} Rate ${employerName(job)} to help other workers.`,
     link: `/w/shifts/${b.id}`,
   });
   notify(employer.id, {
@@ -490,19 +535,57 @@ export function completeBooking(b, { auto = false } = {}) {
   return b;
 }
 
+// Everyone who checked in is paid in one tap. Someone who only reached the venue
+// is left for the business to decide, since nothing shows that they worked.
+export function closeShift(job) {
+  const crew = bookingsForJob(job.id).filter((b) => b.status === 'checked_in');
+  if (!crew.length) fail(409, 'Nobody has checked in yet, so there is nobody to pay.');
+  for (const b of crew) completeBooking(b);
+  return { workers: crew.length, total: crew.reduce((s, b) => s + b.paid, 0), fee: crew.reduce((s, b) => s + b.fee, 0) };
+}
+
+// Fill the open spots with the best-ranked applicants in one tap
+export function confirmBest(job) {
+  const employer = getUser(job.employerId);
+  const queue = bookingsForJob(job.id)
+    .filter((b) => ['standby', 'applied'].includes(b.status))
+    .sort((a, b) => (b.status === 'standby') - (a.status === 'standby') || b.score - a.score);
+  const names = [];
+  let short = 0;
+  for (const b of queue) {
+    if (jobCounts(job).slotsLeft <= 0) break;
+    if (walletOf(employer).balance < job.pay) {
+      short = Math.ceil(job.pay * Math.min(jobCounts(job).slotsLeft, queue.length - names.length) - walletOf(employer).balance);
+      break;
+    }
+    confirmBooking(b, job);
+    names.push(getUser(b.workerId)?.name);
+  }
+  if (!names.length && short) fail(402, `Add ₹${short} to your wallet to confirm them.`);
+  if (!names.length) fail(409, 'There is nobody waiting to be confirmed.');
+  return { confirmed: names.length, names, short };
+}
+
 export function rateBooking(b, by, { stars, text = '', tags = [] }) {
   stars = Math.max(1, Math.min(5, Math.round(Number(stars))));
+  if (!Number.isFinite(stars)) fail(400, 'Choose between 1 and 5 stars.');
+  text = String(text).slice(0, 300);
+  const at = Date.now();
+  // one tap saves a rating, so a wrong tap can be corrected for a few minutes
+  const locked = (prev) => prev && at - prev.at > RULES.undoMinutes * 60000;
   if (b.status !== 'completed') fail(409, 'You can rate after the shift is closed.');
   const job = getJob(b.jobId);
   if (by.id === b.employerId) {
-    if (b.ratedByEmployer) fail(409, 'You have already rated this worker.');
-    b.ratedByEmployer = { stars, text, tags, at: Date.now() };
-    addRating(getUser(b.workerId), stars, { byName: by.business?.name || by.name, text, tags, jobTitle: job.title });
-    notify(b.workerId, { type: 'rating', title: `You got ${stars}★ from ${by.business?.name || by.name}`, body: text || 'Keep it up.', link: '/w/profile' });
+    const prev = b.ratedByEmployer;
+    if (locked(prev)) fail(409, 'You have already rated this worker.');
+    b.ratedByEmployer = { stars, text, tags, at };
+    addRating(getUser(b.workerId), stars, { byName: by.business?.name || by.name, text, tags, jobTitle: job.title, at }, prev);
+    if (prev?.stars !== stars) notify(b.workerId, { type: 'rating', title: `You got ${stars}★ from ${by.business?.name || by.name}`, body: text || 'Keep it up.', link: '/w/profile' });
   } else if (by.id === b.workerId) {
-    if (b.ratedByWorker) fail(409, 'You have already rated this employer.');
-    b.ratedByWorker = { stars, text, tags, at: Date.now() };
-    addRating(getUser(b.employerId), stars, { byName: by.name, text, tags, jobTitle: job.title });
+    const prev = b.ratedByWorker;
+    if (locked(prev)) fail(409, 'You have already rated this employer.');
+    b.ratedByWorker = { stars, text, tags, at };
+    addRating(getUser(b.employerId), stars, { byName: by.name, text, tags, jobTitle: job.title, at }, prev);
   } else fail(403, 'Not your shift.');
   emitBooking(b);
   save();

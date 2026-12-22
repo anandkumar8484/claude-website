@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
-import { AlertTriangle, BadgeCheck, CheckCircle2, ChevronLeft, MapPin, MessageCircle, Navigation, Phone, Play, Radar, Siren, Star, UserCheck, UserX, Clock } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, CheckCircle2, ChevronLeft, MapPin, MessageCircle, Navigation, Phone, Play, Radar, Repeat, Siren, UserCheck, UserX, Clock, IndianRupee, KeyRound } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
@@ -10,7 +10,8 @@ import { useNow, fmtKm, TRAVEL_BY } from '../../lib/geo';
 import { inr, whenLabel, STATUS_LABEL, STATUS_TONE, timeFmt, relTime, untilLabel } from '../../lib/format';
 import { startCall } from '../../lib/call';
 import { TravelTag, travelStage } from '../../components/TravelTag';
-import { Avatar, Badge, Button, Empty, Modal, PageLoader, RatingInline, ReliabilityMeter, Segmented, StarInput, TierBadge, Toggle } from '../../components/ui';
+import { Avatar, Badge, Button, Empty, Modal, PageLoader, RatingInline, ReliabilityMeter, Segmented, TierBadge, Toggle } from '../../components/ui';
+import { QuickRate } from '../../components/QuickRate';
 import { BaseMap, VenuePin, PersonPin, RouteLine, Rings, Dot, FitBounds } from '../../components/MapView';
 import type { Booking, DispatchState, Job, LatLng, LivePos } from '../../lib/types';
 
@@ -30,9 +31,7 @@ export default function ManageJob() {
   const [live, setLive] = useState<Record<string, LivePos>>({});
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [rateFor, setRateFor] = useState<Booking | null>(null);
-  const [stars, setStars] = useState(5);
-  const [review, setReview] = useState('');
+  const [payAll, setPayAll] = useState(false);
   const [cancelJobOpen, setCancelJobOpen] = useState(false);
   const [dropFor, setDropFor] = useState<Booking | null>(null);
   const [sharing, setSharing] = useState(false);
@@ -86,6 +85,23 @@ export default function ManageJob() {
     }
   };
 
+  const closeShift = () =>
+    act('close', async () => {
+      const r = await api.post<{ workers: number; total: number; fee: number }>(`/jobs/${job.id}/close`);
+      setPayAll(false);
+      toast({ title: `${inr(r.total)} paid to ${r.workers} worker${r.workers > 1 ? 's' : ''}`, body: `Service fee ${inr(r.fee)}. Tap the stars below to rate them.`, tone: 'green' });
+    });
+  const confirmBest = () =>
+    act('best', async () => {
+      const r = await api.post<{ confirmed: number; names: string[]; short: number }>(`/jobs/${job.id}/confirm-best`);
+      toast({
+        title: `${r.confirmed} worker${r.confirmed > 1 ? 's' : ''} confirmed`,
+        body: r.short ? `Add ${inr(r.short)} to your wallet to confirm the rest.` : r.names.join(', '),
+        tone: r.short ? 'amber' : 'green',
+      });
+      setTab('team');
+    });
+
   function stopSharing() {
     if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
     watchRef.current = null;
@@ -121,6 +137,16 @@ export default function ManageJob() {
   };
   const etaOf = (b: Booking) => live[b.id]?.eta ?? b.eta;
   const travellers = team.filter((b) => ['on_the_way', 'arrived'].includes(b.status));
+  const working = team.filter((b) => b.status === 'checked_in');
+  const toPay = working.reduce((s, b) => s + job.pay + (b.bonus || 0), 0);
+  const codeOpen = open && job.startAt - now <= meta.rules.checkInOpensHours * 3600000;
+  const canConfirm = open && Math.min(job.slotsLeft, applicants.length);
+  const bestButton = canConfirm ? (
+    <Button variant="success" onClick={confirmBest} loading={busy === 'best'}>
+      <UserCheck className="h-4 w-4" />
+      Confirm the best {canConfirm > 1 ? canConfirm : 'match'}
+    </Button>
+  ) : null;
   const paidCount = team.filter((b) => b.status === 'completed').length;
   const paidTotal = team.reduce((s, b) => s + (b.status === 'completed' ? b.paid || 0 : 0), 0);
 
@@ -160,6 +186,25 @@ export default function ManageJob() {
               <div className={clsx('h-full rounded-full transition-all', filled >= job.slots ? 'bg-mehendi-500' : 'bg-neel-500')} style={{ width: `${Math.min(100, (filled / job.slots) * 100)}%` }} />
             </div>
           </div>
+          {working.length > 0 && (
+            <div className="mt-4">
+              <Button size="lg" variant="success" className="max-sm:w-full" onClick={() => (now < job.endAt ? setPayAll(true) : closeShift())} loading={busy === 'close'}>
+                <IndianRupee className="h-4 w-4" />
+                Pay {working.length > 1 ? `all ${working.length} workers` : working[0].worker!.name.split(' ')[0]}, {inr(toPay)}
+              </Button>
+              <p className="mt-1.5 text-xs text-slate-500">
+                If you forget, wages go out on their own at {timeFmt(job.endAt + meta.rules.autoCompleteHours * 3600000)}.
+              </p>
+            </div>
+          )}
+          {!open && (
+            <div className="mt-4">
+              <Link to={`/e/post?from=${job.id}`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-haldi-400 px-4 font-semibold text-ink hover:bg-haldi-300">
+                <Repeat className="h-4 w-4" />
+                Post again
+              </Link>
+            </div>
+          )}
           {open && (
             <div className="mt-4 flex flex-wrap gap-2">
               {job.slotsLeft > 0 && !searching && (
@@ -168,9 +213,11 @@ export default function ManageJob() {
                   Find {job.slotsLeft} worker{job.slotsLeft > 1 ? 's' : ''} urgently
                 </Button>
               )}
-              <Button variant="outline" size="sm" onClick={() => setCancelJobOpen(true)}>
-                Cancel shift
-              </Button>
+              {!working.length && (
+                <Button variant="outline" size="sm" onClick={() => setCancelJobOpen(true)}>
+                  Cancel shift
+                </Button>
+              )}
             </div>
           )}
           {job.status === 'completed' && (
@@ -214,10 +261,11 @@ export default function ManageJob() {
 
       {tab === 'team' && (
         <section className="space-y-3">
-          {team.length === 0 && <Empty title="No one confirmed yet" body={applicants.length ? 'Review the applicants and confirm the ones you like.' : 'Nearby workers have been alerted. Applicants appear here within minutes.'} />}
+          {team.length === 0 && <Empty title="No one confirmed yet" body={applicants.length ? `${applicants.length} worker${applicants.length > 1 ? 's are' : ' is'} waiting for your yes.` : 'Nearby workers have been told. They appear here as soon as they book.'} action={bestButton} />}
           {team.map((b) => {
             const w = b.worker!;
-            const canNoShow = ['confirmed', 'on_the_way'].includes(b.status) && now >= job.startAt + 15 * 60000;
+            const neverWorked = b.status === 'arrived' && now > job.endAt;
+            const canNoShow = (['confirmed', 'on_the_way'].includes(b.status) && now >= job.startAt + 15 * 60000) || neverWorked;
             return (
               <article key={b.id} className={clsx('rounded-2xl border bg-white p-4', b.atRisk && ['confirmed', 'on_the_way'].includes(b.status) ? 'border-sindoor-300' : 'border-line')}>
                 <div className="flex flex-wrap items-center gap-3">
@@ -261,22 +309,22 @@ export default function ManageJob() {
                         Simulate travel
                       </Button>
                     )}
-                    {['arrived', 'checked_in'].includes(b.status) && (
-                      <Button size="sm" variant="success" onClick={() => act(`done-${b.id}`, () => api.post(`/bookings/${b.id}/complete`), `${inr(job.pay + (b.bonus || 0))} paid to ${w.name}`)} loading={busy === `done-${b.id}`}>
-                        <CheckCircle2 className="h-4 w-4" />
-                        Close and pay
+                    {codeOpen && (['on_the_way', 'arrived'].includes(b.status) || (b.status === 'confirmed' && now >= job.startAt - 45 * 60000)) && (
+                      <Button size="sm" variant="outline" onClick={() => act(`ci-${b.id}`, () => api.post(`/bookings/${b.id}/check-in`, {}), `${w.name} is checked in`)} loading={busy === `ci-${b.id}`}>
+                        <KeyRound className="h-4 w-4" />
+                        Check in
                       </Button>
                     )}
-                    {b.status === 'completed' && !b.ratedByEmployer && (
-                      <Button size="sm" variant="haldi" onClick={() => setRateFor(b)}>
-                        <Star className="h-4 w-4" />
-                        Rate
+                    {(neverWorked || (b.status === 'checked_in' && working.length > 1)) && (
+                      <Button size="sm" variant="outline" onClick={() => act(`done-${b.id}`, () => api.post(`/bookings/${b.id}/complete`), `${inr(job.pay + (b.bonus || 0))} paid to ${w.name}`)} loading={busy === `done-${b.id}`}>
+                        <IndianRupee className="h-4 w-4" />
+                        Pay {w.name.split(' ')[0]}
                       </Button>
                     )}
                     {canNoShow && (
-                      <Button size="sm" variant="danger" onClick={() => act(`ns-${b.id}`, () => api.post(`/bookings/${b.id}/no-show`), 'Marked as no-show. Finding a replacement.')} loading={busy === `ns-${b.id}`}>
+                      <Button size="sm" variant="danger" onClick={() => act(`ns-${b.id}`, () => api.post(`/bookings/${b.id}/no-show`), neverWorked ? 'Marked as did not work. Their wage is back in your wallet.' : 'Marked as no-show. Finding a replacement.')} loading={busy === `ns-${b.id}`}>
                         <UserX className="h-4 w-4" />
-                        No-show
+                        {neverWorked ? 'Did not work' : 'No-show'}
                       </Button>
                     )}
                     {['confirmed'].includes(b.status) && (
@@ -286,7 +334,17 @@ export default function ManageJob() {
                     )}
                   </div>
                 </div>
-                {b.status === 'completed' && b.ratedByEmployer && <p className="mt-2 text-sm text-slate-600">You rated {b.ratedByEmployer.stars}★. Paid {inr(b.paid)}.</p>}
+                {b.status === 'completed' && (
+                  <div className="mt-3 border-t border-line pt-3">
+                    <QuickRate
+                      question={`How did ${w.name.split(' ')[0]} do?`}
+                      placeholder="Punctual? Polite with guests?"
+                      rated={b.ratedByEmployer}
+                      onRate={(stars, text) => act(`rate-${b.id}`, () => api.post(`/bookings/${b.id}/rate`, { stars, text }))}
+                      busy={busy === `rate-${b.id}`}
+                    />
+                  </div>
+                )}
               </article>
             );
           })}
@@ -295,7 +353,15 @@ export default function ManageJob() {
 
       {tab === 'applicants' && (
         <section className="space-y-3">
-          {applicants.length === 0 && <Empty title="No pending applicants" body="Matching workers nearby were alerted when you posted. New applications show up here." />}
+          {applicants.length === 0 && <Empty title="Nobody is waiting" body={job.instantBook ? 'Checked workers book straight into your team. Only people who need your yes show up here.' : 'Matching workers nearby were told when you posted. New applications show up here.'} />}
+          {bestButton && (
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-mehendi-50 p-4">
+              <p className="min-w-[12rem] flex-1 text-sm">
+                <span className="font-bold">{job.slotsLeft} spot{job.slotsLeft > 1 ? 's' : ''} open.</span> The list is sorted by rating, reliability and distance.
+              </p>
+              {bestButton}
+            </div>
+          )}
           {applicants.map((b) => {
             const w = b.worker!;
             return (
@@ -329,7 +395,7 @@ export default function ManageJob() {
                   </div>
                   {open && (
                     <div className="flex w-full gap-2 sm:w-auto sm:flex-col">
-                      <Button size="sm" variant="success" className="flex-1" onClick={() => act(`acc-${b.id}`, () => api.post(`/bookings/${b.id}/accept`), `${w.name} confirmed. ${inr(job.pay)} held in escrow.`)} loading={busy === `acc-${b.id}`}>
+                      <Button size="sm" variant="success" className="flex-1" onClick={() => act(`acc-${b.id}`, () => api.post(`/bookings/${b.id}/accept`), `${w.name} confirmed. ${inr(job.pay)} locked for them.`)} loading={busy === `acc-${b.id}`}>
                         <UserCheck className="h-4 w-4" />
                         Confirm
                       </Button>
@@ -351,7 +417,7 @@ export default function ManageJob() {
       )}
 
       {tab === 'map' && (
-        <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="h-[60vh] overflow-hidden rounded-3xl border border-line bg-white">
             <BaseMap center={job.location} zoom={13} scrollWheel>
               <VenuePin position={job.location} label={user.business?.name} />
@@ -410,31 +476,25 @@ export default function ManageJob() {
         </section>
       )}
 
-      <Modal open={!!rateFor} onClose={() => setRateFor(null)} title={rateFor ? `How did ${rateFor.worker?.name} do?` : ''}>
-        <StarInput value={stars} onChange={setStars} />
-        <textarea className="field mt-3 min-h-[80px]" placeholder="Punctual? Polite with guests? Would you hire again?" value={review} onChange={(e) => setReview(e.target.value)} />
-        <p className="mt-2 text-xs text-slate-500">Ratings decide who gets more work. 4★ and above helps a worker move up a tier.</p>
-        <Button
-          className="mt-4 w-full"
-          loading={busy === 'rate'}
-          onClick={() =>
-            rateFor &&
-            act('rate', async () => {
-              await api.post(`/bookings/${rateFor.id}/rate`, { stars, text: review });
-              setRateFor(null);
-              setReview('');
-            }, 'Rating saved')
-          }
-        >
-          Save rating
-        </Button>
+      <Modal open={payAll} onClose={() => setPayAll(false)} title="Finish the shift now?">
+        <p className="text-sm text-slate-600">
+          It is planned until {timeFmt(job.endAt)}. Paying now ends it for {working.length} worker{working.length > 1 ? 's' : ''} and sends {inr(toPay)}. This cannot be undone.
+        </p>
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <Button variant="outline" onClick={() => setPayAll(false)}>
+            Not yet
+          </Button>
+          <Button variant="success" loading={busy === 'close'} onClick={closeShift}>
+            Pay {inr(toPay)}
+          </Button>
+        </div>
       </Modal>
 
       <Modal open={!!dropFor} onClose={() => setDropFor(null)} title={dropFor ? `Remove ${dropFor.worker?.name}?` : ''}>
         <p className="text-sm text-slate-600">
           {job.startAt - now < meta.rules.employerCancel.noticeHours * 3600000
-            ? `The shift starts in under ${meta.rules.employerCancel.noticeHours} hours, so ${inr(meta.rules.employerCancel.compensation)} is paid to them as compensation from your wallet. Their wage in escrow is returned to you.`
-            : 'Their wage in escrow is returned to your wallet. Removing workers often lowers your rating with workers.'}
+            ? `The shift starts in under ${meta.rules.employerCancel.noticeHours} hours, so ${inr(meta.rules.employerCancel.compensation)} is paid to them as compensation from your wallet. Their locked wage comes back to you.`
+            : 'Their locked wage comes back to your wallet. Removing workers often lowers your rating with workers.'}
         </p>
         <div className="mt-5 grid grid-cols-2 gap-2">
           <Button variant="outline" onClick={() => setDropFor(null)}>
@@ -458,7 +518,7 @@ export default function ManageJob() {
 
       <Modal open={cancelJobOpen} onClose={() => setCancelJobOpen(false)} title="Cancel this whole shift?">
         <p className="text-sm text-slate-600">
-          Everyone is told straight away and escrow is returned to your wallet.{' '}
+          Everyone is told straight away and the locked wages come back to your wallet.{' '}
           {job.startAt - now < meta.rules.employerCancel.noticeHours * 3600000 && filled > 0
             ? `Because it starts in under ${meta.rules.employerCancel.noticeHours} hours, each confirmed worker gets ${inr(meta.rules.employerCancel.compensation)} compensation from you.`
             : ''}
@@ -496,7 +556,7 @@ function WorkerLine({ b, eta }: { b: Booking; eta?: number }) {
         </span>
       );
     case 'arrived':
-      return <span className="font-semibold text-mehendi-600">At the venue. Give them the check-in code.</span>;
+      return <span className="font-semibold text-mehendi-600">At the venue. Give them the code, or check them in here.</span>;
     case 'checked_in':
       return (
         <span className="font-semibold text-mehendi-600">

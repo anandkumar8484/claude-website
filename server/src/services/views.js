@@ -3,7 +3,7 @@
 import { db, getUser, bookingsForJob } from '../db.js';
 import { RULES, PLANS } from '../config.js';
 import { haversineKm, etaMinutes } from '../geo.js';
-import { statsOf, tierOf, isPriorityTier, activeStrikes, isSuspended, nextTierProgress } from './reliability.js';
+import { statsOf, tierOf, isPriorityTier, isInvited, canBookInstantly, undoUntil, activeStrikes, isSuspended, nextTierProgress } from './reliability.js';
 import { walletOf } from './wallet.js';
 
 export const CONFIRMED_STATES = ['confirmed', 'on_the_way', 'arrived', 'checked_in', 'completed'];
@@ -114,9 +114,18 @@ export function jobCounts(job) {
   };
 }
 
+// A shift this worker already holds that runs at the same time as this one
+export function overlapping(worker, job) {
+  return db.bookings.find((b) => {
+    if (b.workerId !== worker.id || b.jobId === job.id || !LIVE_STATES.includes(b.status)) return false;
+    const j = db.jobs.find((x) => x.id === b.jobId);
+    return j && j.startAt < job.endAt && j.endAt > job.startAt;
+  });
+}
+
 export function jobView(job, viewer, { origin } = {}) {
   const emp = getUser(job.employerId);
-  const { checkinCode, ...rest } = job;
+  const { checkinCode, invited, ...rest } = job;
   const out = {
     ...rest,
     hours: +((job.endAt - job.startAt) / 3600000).toFixed(1),
@@ -136,8 +145,11 @@ export function jobView(job, viewer, { origin } = {}) {
     }
     const mine = db.bookings.find((b) => b.jobId === job.id && b.workerId === viewer.id && !['withdrawn'].includes(b.status));
     out.myBooking = mine ? { id: mine.id, status: mine.status, bonus: mine.bonus || 0, travelMode: mine.travelMode || null } : null;
-    const locked = job.earlyAccessUntil > Date.now() && !job.urgent && !isPriorityTier(viewer);
-    out.locked = locked;
+    out.invited = isInvited(viewer, job);
+    out.clash = !out.myBooking && !!overlapping(viewer, job);
+    out.locked = job.earlyAccessUntil > Date.now() && !job.urgent && !isPriorityTier(viewer) && !out.invited;
+    // true when one tap confirms the spot, false when the business has to approve first
+    out.bookable = !out.locked && !out.clash && job.status === 'open' && job.startAt > Date.now() && !!job.instantBook && out.slotsLeft > 0 && canBookInstantly(viewer, job) && walletOf(emp).balance >= job.pay;
   }
   return out;
 }
@@ -151,6 +163,7 @@ export function bookingView(b, viewer) {
     worker: publicUser(worker),
     employer: employerMini(getUser(b.employerId)),
   };
+  out.undoUntil = undoUntil(b);
   if (viewer?.role === 'worker' && job) {
     // the worker always sees the exact venue once booked
     out.job.address = job.address;

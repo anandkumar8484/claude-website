@@ -245,6 +245,18 @@ export function Logo({ light, className }: { light?: boolean; className?: string
   );
 }
 
+/** Phone and tablet: keeps the page's one main action in reach, above the tab bar */
+export function ActionBar({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <div className="h-20 lg:hidden" aria-hidden />
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-line bg-white px-4 py-3 md:bottom-0 md:left-[248px] lg:hidden">
+        <div className="mx-auto flex max-w-[1200px] items-center gap-4">{children}</div>
+      </div>
+    </>
+  );
+}
+
 export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'red' | 'green' }) {
   return (
     <div className="rounded-2xl border border-line bg-white p-4">

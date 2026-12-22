@@ -9,12 +9,13 @@ export function Toaster() {
   const toasts = useUI((s) => s.toasts);
   const dismiss = useUI((s) => s.dismiss);
   const nav = useNavigate();
+  // phones show the newest two, so the page under them stays usable
   return (
     <div className="pointer-events-none fixed inset-x-3 top-16 z-[1500] flex flex-col items-end gap-2 md:left-auto md:right-6 md:top-6 md:w-[360px]" aria-live="polite">
-      {toasts.map((t) => (
+      {toasts.map((t, i) => (
         <div
           key={t.id}
-          className={clsx('pointer-events-auto flex w-full animate-pop overflow-hidden rounded-2xl border border-line bg-white shadow-lift', t.link && 'cursor-pointer')}
+          className={clsx('pointer-events-auto flex w-full animate-pop overflow-hidden rounded-2xl border border-line bg-white shadow-lift', t.link && 'cursor-pointer', i < toasts.length - 2 && 'max-md:hidden')}
           onClick={() => {
             if (t.link) {
               nav(t.link);

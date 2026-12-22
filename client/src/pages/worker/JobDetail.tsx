@@ -7,7 +7,8 @@ import { toast } from '../../store/ui';
 import { useSocketEvent } from '../../lib/socket';
 import { fetchRoute, haversineKm, useNow, fmtKm } from '../../lib/geo';
 import { inr, whenLabel, STATUS_LABEL, STATUS_TONE, clock, relTime } from '../../lib/format';
-import { Badge, Button, PageLoader, RatingInline, Stars, Avatar } from '../../components/ui';
+import { bookLabel, useBook } from '../../lib/book';
+import { ActionBar, Badge, Button, PageLoader, RatingInline, Stars, Avatar } from '../../components/ui';
 import { BaseMap, VenuePin, PersonPin, RouteLine, FitBounds } from '../../components/MapView';
 import { TravelPlanner } from '../../components/TravelPlanner';
 import { CategoryIcon } from '../../lib/categories';
@@ -25,6 +26,7 @@ export default function JobDetail() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const { book, busy: booking } = useBook(() => load());
 
   const load = async () => {
     try {
@@ -52,23 +54,6 @@ export default function JobDetail() {
   if (err) return <p className="rounded-2xl bg-white p-6">{err}</p>;
   if (!job) return <PageLoader />;
 
-  const apply = async () => {
-    setBusy(true);
-    try {
-      const r = await api.post<{ booking: { id: string; status: string } }>(`/jobs/${job.id}/apply`, { note });
-      if (r.booking.status === 'confirmed') {
-        toast({ title: 'Booked instantly', body: 'Your tier lets you skip approval. See you at the venue.', tone: 'green' });
-        nav(`/w/shifts/${r.booking.id}`);
-      } else {
-        toast({ title: 'Application sent', body: 'You will get a notification as soon as the employer decides.', tone: 'green' });
-        load();
-      }
-    } catch (e) {
-      toast({ title: 'Could not apply', body: errMsg(e), tone: 'red' });
-    } finally {
-      setBusy(false);
-    }
-  };
   const withdraw = async () => {
     if (!job.myBooking) return;
     setBusy(true);
@@ -84,18 +69,20 @@ export default function JobDetail() {
   };
 
   const mb = job.myBooking;
-  const instant = job.instantBook && (user.tier === 'Gold' || user.tier === 'Platinum') && job.slotsLeft > 0;
   const lockedLeft = job.locked ? Math.max(0, (job.earlyAccessUntil - now) / 1000) : 0;
   const straightKm = haversineKm(origin, job.location);
   const perHour = Math.round(job.pay / job.hours);
 
   let cta: React.ReactNode;
+  // the same main action, repeated in the bar at the bottom of a phone screen
+  let bar: React.ReactNode = null;
   if (mb && ['confirmed', 'on_the_way', 'arrived', 'checked_in', 'completed'].includes(mb.status)) {
     cta = (
       <Link to={`/w/shifts/${mb.id}`} className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-neel-600 px-5 font-bold text-white hover:bg-neel-700">
         Open your shift
       </Link>
     );
+    bar = cta;
   } else if (mb && ['applied', 'standby'].includes(mb.status)) {
     cta = (
       <div className="space-y-2">
@@ -120,23 +107,32 @@ export default function JobDetail() {
         <p className="text-center text-xs text-slate-500">Gold and Platinum workers get first pick of new shifts. Keep your reliability high to get there.</p>
       </div>
     );
+  } else if (job.clash) {
+    cta = <div className="rounded-xl bg-mist px-4 py-3 text-sm font-semibold text-slate-600">You already have a shift at this time. Pick one that starts later, or cancel the other one first.</div>;
   } else {
+    const main = (
+      <Button size="lg" className="w-full" onClick={() => book(job, note)} loading={booking === job.id} disabled={user.trust?.suspended}>
+        {{ Book: 'Book this shift', Apply: 'Apply for this shift', Waitlist: 'Join the waitlist' }[bookLabel(job)]}
+      </Button>
+    );
+    bar = main;
     cta = (
       <div className="space-y-2">
-        <textarea className="field min-h-[72px] resize-none text-sm" placeholder="Add a note for the employer (optional): experience, when you can reach" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
-        <Button size="lg" variant={instant ? 'success' : 'primary'} className="w-full" onClick={apply} loading={busy} disabled={user.trust?.suspended}>
-          {instant ? (
-            <>
-              <Zap className="h-4 w-4" />
-              Instant book this shift
-            </>
-          ) : job.slotsLeft > 0 ? (
-            'Apply for this shift'
-          ) : (
-            'Join the waitlist'
-          )}
-        </Button>
-        {instant && <p className="text-center text-xs text-slate-500">Your {user.tier} tier skips approval. You are confirmed straight away.</p>}
+        {!job.bookable && (
+          <textarea className="field min-h-[72px] resize-none text-sm" placeholder="Add a note for the business (optional): experience, when you can reach" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+        )}
+        {main}
+        <p className="text-center text-xs text-slate-500">
+          {job.bookable
+            ? `No approval needed. Wrong tap? Undo it free for ${meta.rules.undoMinutes} minutes.`
+            : job.slotsLeft <= 0
+              ? 'You move up if someone drops out.'
+              : !user.verified
+                ? 'Your ID check is still running. Once it passes, you book in one tap.'
+                : (user.reliability ?? 0) < meta.rules.instantBook.minReliability
+                  ? `You book in one tap once your reliability is ${meta.rules.instantBook.minReliability} or more.`
+                  : 'The business says yes to each worker for this shift.'}
+        </p>
       </div>
     );
   }
@@ -148,7 +144,7 @@ export default function JobDetail() {
         Back
       </button>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-6">
           <section className="ticket ticket-stack overflow-hidden" style={{ ['--notch' as string]: '#F3F4F8' }}>
             <div className="min-w-0 p-5 md:p-6">
@@ -163,7 +159,8 @@ export default function JobDetail() {
                     Urgent
                   </Badge>
                 )}
-                {job.instantBook && <Badge tone="green">Instant book for Gold+</Badge>}
+                {job.bookable && !mb && <Badge tone="green">Book in one tap</Badge>}
+                {job.invited && !mb && <Badge tone="green">{job.employer?.name} asked you back</Badge>}
                 {mb && <Badge tone={STATUS_TONE[mb.status]}>{STATUS_LABEL[mb.status]}</Badge>}
               </div>
               <h1 className="mt-3 text-2xl font-extrabold leading-tight md:text-3xl">{job.title}</h1>
@@ -295,7 +292,7 @@ export default function JobDetail() {
                 <span className="num font-display text-3xl font-extrabold">{inr(job.pay + (mb?.bonus || 0))}</span>
               </div>
               {cta}
-              <p className="mt-3 text-xs text-slate-500">Wages are locked in escrow when you are confirmed and paid when the employer closes the shift.</p>
+              <p className="mt-3 text-xs text-slate-500">The business locks your wage when you book. You get all of it, sent to your UPI when the shift ends.</p>
             </div>
             <div className="rounded-2xl border border-line bg-white p-5">
               <h2 className="font-bold">If you need to cancel</h2>
@@ -320,6 +317,15 @@ export default function JobDetail() {
           </div>
         </aside>
       </div>
+      {bar && (
+        <ActionBar>
+          <div className="shrink-0">
+            <div className="text-xs text-slate-500">You earn</div>
+            <div className="num font-display text-2xl font-extrabold leading-tight">{inr(job.pay + (mb?.bonus || 0))}</div>
+          </div>
+          <div className="min-w-0 flex-1">{bar}</div>
+        </ActionBar>
+      )}
     </div>
   );
 }

@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BadgeCheck,
-  BellRing,
-  Bike,
   CalendarClock,
   CircleCheck,
   HandCoins,
@@ -11,10 +9,9 @@ import {
   ListOrdered,
   MapPin,
   Navigation,
+  Repeat,
   ShieldCheck,
   Sparkles,
-  Star,
-  Timer,
   TrendingUp,
   Users,
   Wallet,
@@ -101,34 +98,48 @@ export function PublicFooter() {
 }
 
 const WORKER_FEATURES = [
+  { icon: KeyRound, title: 'Book in one tap', body: 'Once your ID is checked, tap Book and the shift is yours. No calls and no waiting for approval on most shifts.' },
+  { icon: Wallet, title: 'Full wage, paid the same night', body: 'The business locks your wage when you book. When the shift ends, all of it goes to your UPI. Nothing is cut and you do not have to ask.' },
   { icon: Zap, title: 'Go online, get urgent shifts', body: 'Switch on "Available now" like a captain going on duty. When a shift nearby needs someone fast, it pops up with an urgent bonus.' },
   { icon: CalendarClock, title: 'Shifts around your classes', body: 'Filter by distance, pay and start time. Evening catering, weekend shop counters, Sunday salon rush.' },
   { icon: Navigation, title: 'Know how to get there', body: 'Road route, live ETA and the fare for bike taxi, auto, bus or metro, so you pick the cheapest way that still gets you there early.' },
-  { icon: Wallet, title: 'Paid when the shift closes', body: 'Wages are locked in escrow before you leave home. The moment the employer closes the shift, the money is in your wallet, ready for UPI.' },
-  { icon: TrendingUp, title: 'Good work brings more work', body: 'Stars and a reliability score build your record. Gold and Platinum workers get first pick of new shifts and instant booking.' },
+  { icon: TrendingUp, title: 'Good work brings more work', body: 'Stars and a reliability score build your record. Gold and Platinum workers get first pick of new shifts.' },
 ];
 
 const BUSINESS_FEATURES = [
-  { icon: Sparkles, title: 'Post a shift in a minute', body: 'Suggested pay for your city, day and season, with a live estimate of how fast it will fill.' },
-  { icon: ListOrdered, title: 'Applicants ranked for you', body: 'Sorted by rating, reliability, distance and experience. Verified ID and reviews from other businesses.' },
+  { icon: ShieldCheck, title: 'A replacement, or credit', body: 'If a worker cancels or does not come, standby workers move up and a search nearby starts by itself, with no urgent fee. If nobody can come, you get credit in your wallet.' },
+  { icon: Sparkles, title: 'Post with three answers', body: 'What work, when and how many, and the pay we suggest for your city, day and season.' },
+  { icon: ListOrdered, title: 'Checked workers, or your own pick', body: 'Workers with a checked ID and a good record book straight in. Prefer to choose? Confirm the best matches in one tap.' },
   { icon: MapPin, title: 'See who is coming', body: 'Live location and ETA for every worker. Each shift has a check-in code, so you know they are really at the venue.' },
-  { icon: ShieldCheck, title: 'Backup if someone drops out', body: 'A cancellation triggers an automatic search for a replacement nearby. Standby workers move up instantly.' },
-  { icon: HandCoins, title: 'Pay only for shifts that happen', body: 'Wages sit in escrow and go back to your wallet if a worker cancels or does not show.' },
+  { icon: HandCoins, title: 'Pay everyone in one tap', body: 'Close the shift and the whole team is paid. If someone cancels or does not come, their wage goes back to your wallet.' },
+  { icon: Repeat, title: 'Good team? Post it again', body: 'Copy a past shift in one tap. The people who worked it are asked first.' },
 ];
 
 const STEPS = [
-  { icon: BellRing, title: 'Matched', body: 'Apply, get picked or accept an urgent offer.' },
-  { icon: ShieldCheck, title: 'Confirmed', body: 'Wages move into escrow. Both sides get a chat thread.' },
-  { icon: Bike, title: 'On the way', body: 'Start journey. Live location and ETA go to the employer.' },
-  { icon: KeyRound, title: 'Checked in', body: 'At the venue, enter the 4-digit code from the manager.' },
-  { icon: Timer, title: 'Working', body: 'The shift clock runs. Late arrivals are recorded.' },
-  { icon: Star, title: 'Paid and rated', body: 'Money released to the worker, then both rate each other.' },
+  {
+    who: 'If you want work',
+    steps: [
+      ['Book', 'Tap Book on a shift near you. Your wage is locked for you.'],
+      ['Reach and enter the code', 'The manager gives you 4 digits. The last one starts your shift.'],
+      ['Get paid', 'When the shift ends, your full wage goes to your UPI the same night.'],
+    ],
+  },
+  {
+    who: 'If you need people',
+    steps: [
+      ['Post', 'Say what work, when, how many and the pay. Checked workers book in.'],
+      ['Tell them the code', 'Watch the team arrive on the map and give each one your 4-digit code.'],
+      ['Pay everyone', 'One tap pays the whole team. Tap the stars to rate them.'],
+    ],
+  },
 ];
 
 export default function Landing() {
   const meta = useAuth((s) => s.meta);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
+  const sorry = meta?.rules.sorryCredit;
+  const credit = sorry ? `${inr(sorry.standard)} credit (${inr(sorry.guarantee)} on Business)` : 'credit';
 
   useEffect(() => {
     api.get<{ jobs: Job[] }>('/public/jobs?limit=3').then((r) => setJobs(r.jobs)).catch(() => {});
@@ -142,10 +153,10 @@ export default function Landing() {
         <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-5 pt-8 md:px-8 md:pt-14 lg:grid-cols-[1.1fr_1fr]">
           <div>
             <h1 className="font-display text-[44px] font-extrabold leading-[1.02] tracking-[-0.03em] sm:text-6xl lg:text-[76px]">
-              Part-time shifts near you. Paid the same day.
+              Book a shift in one tap. Full wage the same night.
             </h1>
             <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-neel-100">
-              Catering at banquet halls, shop counters, salons, garages and wholesale markets. Pick shifts around your classes, reach on time, and the money lands in your UPI when the shift closes.
+              Catering at banquet halls, shop counters, salons, garages and wholesale markets. Pick a part-time shift near you, reach on time, and all of your pay lands in your UPI when it ends.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link to="/login?role=worker" className="inline-flex h-12 items-center rounded-xl bg-haldi-400 px-6 text-base font-bold text-ink hover:bg-haldi-300">
@@ -162,7 +173,7 @@ export default function Landing() {
               </li>
               <li className="flex items-start gap-2">
                 <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-haldi-300" aria-hidden />
-                Pay locked in escrow before you leave
+                Your pay is locked before you leave home
               </li>
               <li className="flex items-start gap-2">
                 <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-haldi-300" aria-hidden />
@@ -272,19 +283,23 @@ export default function Landing() {
       <section className="bg-white py-16 md:py-24">
         <div className="mx-auto max-w-[1200px] px-5 md:px-8">
           <h2 className="max-w-2xl text-4xl font-extrabold leading-tight md:text-5xl">How a shift works</h2>
-          <p className="mt-4 max-w-2xl text-lg text-slate-600">Modeled on a ride: booked, on the way, arrived with a code, trip, paid. Everyone always knows what happens next.</p>
-          <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
-            {STEPS.map((s, i) => (
-              <li key={s.title} className="relative rounded-2xl border border-line p-5">
-                <div className="flex items-center justify-between">
-                  <span className="num font-display text-3xl font-extrabold text-neel-200">{i + 1}</span>
-                  <s.icon className="h-5 w-5 text-neel-500" aria-hidden />
-                </div>
-                <div className="mt-3 font-bold">{s.title}</div>
-                <p className="mt-1 text-sm leading-relaxed text-slate-600">{s.body}</p>
-              </li>
+          <p className="mt-4 max-w-2xl text-lg text-slate-600">Three steps on each side, from finding the shift to the money.</p>
+          <div className="mt-10 space-y-10">
+            {STEPS.map((side) => (
+              <div key={side.who} className="grid gap-4 border-t border-line pt-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+                <h3 className="text-xl font-bold">{side.who}</h3>
+                <ol className="grid gap-6 sm:grid-cols-3">
+                  {side.steps.map(([title, body], i) => (
+                    <li key={title}>
+                      <span className="num grid h-9 w-9 place-items-center rounded-full bg-haldi-400 font-display text-lg font-extrabold text-ink">{i + 1}</span>
+                      <div className="mt-3 text-lg font-bold leading-snug">{title}</div>
+                      <p className="mt-1 text-[15px] leading-relaxed text-slate-600">{body}</p>
+                    </li>
+                  ))}
+                </ol>
+              </div>
             ))}
-          </ol>
+          </div>
         </div>
       </section>
 
@@ -298,7 +313,7 @@ export default function Landing() {
               ['Nearby, online workers get the offer', 'Workers within 3 km who are online get a popup with an urgent bonus. First to accept wins.'],
               ['The search widens', 'No taker in a few seconds? The radius grows to 5, 7, then 10 km, and the bonus grows with it. It stops at 10 km so whoever accepts can still reach in time.'],
               ['The no-show pays for the fix', 'The cancelling worker’s fine funds the bonus, so you pay no urgent fee.'],
-              ['Still nobody? You are covered', 'You get a wallet credit and your shift stays open to new applicants.'],
+              ['Still nobody? You are covered', `You get ${credit} in your wallet and your shift stays open to other workers.`],
             ].map(([t, b], i) => (
               <li key={t} className="flex gap-4">
                 <span className="num grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sindoor-50 text-sm font-bold text-sindoor-600">{i + 1}</span>

@@ -7,8 +7,8 @@ import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { useSocketEvent } from '../../lib/socket';
 import { inr, relTime, TXN_LABEL } from '../../lib/format';
-import { Button, Empty, Modal, PageLoader, Segmented } from '../../components/ui';
-import type { Txn, Wallet } from '../../lib/types';
+import { Button, Empty, Modal, PageLoader, Segmented, Toggle } from '../../components/ui';
+import type { Me, Txn, Wallet } from '../../lib/types';
 
 interface RewardGoal {
   id: string;
@@ -149,6 +149,7 @@ export default function WorkerWallet() {
   const user = useAuth((s) => s.user)!;
   const meta = useAuth((s) => s.meta)!;
   const refresh = useAuth((s) => s.refresh);
+  const setUser = useAuth((s) => s.setUser);
   const [data, setData] = useState<WalletRes | null>(null);
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
@@ -166,6 +167,19 @@ export default function WorkerWallet() {
   const weekTotal = data.week.reduce((s, d) => s + d.amount, 0);
   const fee = speed === 'instant' && user.tier !== 'Platinum' ? meta.rules.instantPayoutFee : 0;
   const nudge = data.rewards ? nextGoal(data.rewards.goals) : undefined;
+
+  const upi = user.profile?.upi;
+  const auto = user.profile?.autoPayout !== false;
+
+  const setAuto = async (autoPayout: boolean) => {
+    try {
+      const { user: u } = await api.patch<{ user: Me }>('/me', { profile: { autoPayout } });
+      setUser(u);
+      toast({ title: autoPayout ? 'Shift pay goes straight to your UPI' : 'Shift pay will wait in this wallet', tone: 'green' });
+    } catch (e) {
+      toast({ title: 'Could not change this', body: errMsg(e), tone: 'red' });
+    }
+  };
 
   const withdraw = async () => {
     setBusy(true);
@@ -186,17 +200,37 @@ export default function WorkerWallet() {
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-extrabold">Wallet</h1>
-      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <section className="rounded-3xl bg-neel-600 p-6 text-white">
           <div className="text-sm text-neel-100">Available to withdraw</div>
           <div className="num mt-1 font-display text-5xl font-extrabold">{inr(data.wallet.balance)}</div>
-          <div className="mt-2 text-sm text-neel-100">{user.profile?.upi ? `Payouts go to ${user.profile.upi}` : 'Add a UPI ID in your profile to withdraw'}</div>
-          <Button variant="haldi" size="lg" className="mt-5 w-full" onClick={() => setOpen(true)} disabled={data.wallet.balance < 50 || !user.profile?.upi}>
+          <div className="mt-2 text-sm text-neel-100">{upi ? 'Rewards and any shift pay you have not sent yet' : 'Add a UPI ID in your profile to get your money'}</div>
+          <Button
+            variant="haldi"
+            size="lg"
+            className="mt-5 w-full"
+            onClick={() => {
+              setAmount(String(data.wallet.balance));
+              setOpen(true);
+            }}
+            disabled={data.wallet.balance < 50 || !upi}
+          >
             Withdraw to UPI
           </Button>
+          {upi && (
+            <div className="mt-4 flex items-center justify-between gap-4 rounded-2xl bg-white/10 p-3">
+              <div className="min-w-0">
+                <div className="text-sm font-bold">Send shift pay to my UPI</div>
+                <p className="text-xs text-neel-100">
+                  {auto ? `Your full wage goes to ${upi} when a shift closes. No fee.` : 'Off. Shift pay waits here until you withdraw it.'}
+                </p>
+              </div>
+              <Toggle checked={auto} onChange={setAuto} label="Send shift pay to my UPI automatically" />
+            </div>
+          )}
           <div className="mt-4 flex items-start gap-2 text-xs text-neel-100">
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            Employers pay wages into escrow before your shift starts, so the money is always there when you finish.
+            Businesses lock your wage when you book, so the money is there when you finish.
           </div>
           {nudge && (
             <div className="mt-4 flex items-start gap-2 rounded-2xl bg-white/10 p-3 text-sm">
@@ -256,7 +290,7 @@ export default function WorkerWallet() {
         </label>
         <input id="amt" className="field num text-2xl font-bold" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder={String(data.wallet.balance)} />
         <button className="mt-1 text-sm font-semibold text-neel-600" onClick={() => setAmount(String(Math.max(0, data.wallet.balance - fee)))}>
-          Withdraw everything
+          Withdraw everything{fee ? ` (${inr(data.wallet.balance - fee)} after the fee)` : ''}
         </button>
         <div className="mt-4">
           <Segmented

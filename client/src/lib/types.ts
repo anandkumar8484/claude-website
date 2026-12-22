@@ -78,6 +78,8 @@ export interface Me extends PublicUser {
     upi: string;
     idType: string;
     verification: string;
+    autoPayout?: boolean;
+    emergencyContact?: string;
   } | null;
   business?: {
     name: string;
@@ -151,6 +153,12 @@ export interface Job {
   etaMin?: number;
   myBooking?: { id: string; status: BookingStatus; bonus: number; travelMode?: string | null } | null;
   locked?: boolean;
+  /** One tap confirms the spot, no approval needed */
+  bookable?: boolean;
+  /** The worker already has a shift at this time */
+  clash?: boolean;
+  /** This business asked the worker back personally */
+  invited?: boolean;
   employerLive?: (LatLng & { at: number }) | null;
 }
 
@@ -201,9 +209,14 @@ export interface Booking {
   lateMinutes?: number;
   atRisk?: boolean;
   isReplacement?: boolean;
-  ratedByEmployer?: { stars: number; text?: string } | null;
-  ratedByWorker?: { stars: number; text?: string } | null;
+  ratedByEmployer?: { stars: number; text?: string; at?: number } | null;
+  ratedByWorker?: { stars: number; text?: string; at?: number } | null;
   paid?: number;
+  /** Sent straight to the worker's UPI when the shift closed */
+  payout?: number;
+  /** A one-tap booking can be undone free until this time, 0 if it cannot */
+  undoUntil?: number;
+  checkInBy?: 'code_gps' | 'code' | 'employer';
   travelMode?: string;
   fee?: number;
   source?: string;
@@ -322,6 +335,12 @@ export interface Meta {
     dispatch: { rings: number[]; ringSeconds: number; offerSeconds: number; batch: number; surge: number[] };
     earlyAccessMinutes: number;
     minAge: number;
+    sorryCredit: { standard: number; guarantee: number };
+    instantBook: { minReliability: number };
+    undoMinutes: number;
+    checkInOpensHours: number;
+    autoCompleteHours: number;
+    arrivedOnlyHours: number;
   };
 }
 

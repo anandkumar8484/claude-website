@@ -13,6 +13,7 @@ export function alertWorkersForJob(job) {
   let count = 0;
   for (const u of db.users) {
     if (u.role !== 'worker' || u.isBot || !u.onboarded || isSuspended(u)) continue;
+    if (job.invited?.includes(u.id)) continue; // already asked personally
     const a = u.alerts || { enabled: true, categories: [], radiusKm: 15, minPay: 0 };
     if (!a.enabled) continue;
     const cats = a.categories?.length ? a.categories : u.profile?.skills || [];

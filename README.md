@@ -59,9 +59,9 @@ On Render's free plan the site sleeps after 15 minutes without visitors and take
 
 ## What is in it
 
-**For workers:** phone OTP sign-up, 5-step onboarding (age 18+, skills, travel radius, ID check, UPI, a short reliability quiz), a feed sorted by match, distance, pay or start time, list and map views, job alerts, early access for Gold+ workers, instant book, a travel planner (walk, bike taxi, auto, bus or metro with fare, time and "leave by"), live trip with GPS or a simulated ride, 400 m geofenced arrival, 4-digit check-in code, a working timer, escrowed pay, a wallet with UPI payouts, ratings, tiers and SOS.
+**For workers:** phone OTP sign-up, 2-step onboarding (age 18+, skills, location, ID check, optional UPI, the three key rules), a feed sorted by match, distance, pay or start time, list and map views, job alerts, early access for Gold+ workers, one-tap booking for anyone with a checked ID and 70+ reliability (free to undo for 10 minutes), a travel planner (walk, bike taxi, auto, bus or metro with fare, time and "leave by"), live trip with GPS or a simulated ride, arrival marked automatically within 400 m, a 4-digit check-in code that starts the shift, a working timer, escrowed pay sent to UPI when the shift closes, a wallet, one-tap ratings, tiers and SOS.
 
-**For businesses:** onboarding with a map pin, a post-a-shift form with a dynamic pay suggestion (city, weekend, wedding season, late night) and a fill-speed forecast, standby workers, instant book, featured boost, urgent search, applicant ranking by match score, confirm, standby or decline, live map of workers on the way with ETAs, at-risk warnings, no-show reporting, one-tap close and pay, ratings, plans and a wallet.
+**For businesses:** onboarding with a map pin, a three-question post-a-shift form with a dynamic pay suggestion (city, weekend, wedding season, late night) and a fill-speed forecast, standby workers, instant book, featured boost, urgent search, applicant ranking by match score, confirm, standby or decline, live map of workers on the way with ETAs, at-risk warnings, no-show reporting, confirm the best matches in one tap, pay the whole team in one tap, post a past shift again with its workers asked first, ratings, plans and a wallet.
 
 **The safety net when a worker drops out:**
 
@@ -80,7 +80,7 @@ On Render's free plan the site sleeps after 15 minutes without visitors and take
 | Under 2 hours | ₹80 | −15 | yes |
 | No-show | ₹150 | −25 | yes |
 
-3 strikes in 30 days pause the account for 7 days. One emergency each month is forgiven. Shifts completed on time add reliability, and tiers (Bronze, Silver, Gold, Platinum) unlock early access, instant booking and priority in urgent dispatch.
+3 strikes in 30 days pause the account for 7 days. One emergency each month is forgiven. Shifts completed on time add reliability, and tiers (Bronze, Silver, Gold, Platinum) unlock early access and priority in urgent dispatch.
 
 ## Tech
 

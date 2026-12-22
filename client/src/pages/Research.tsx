@@ -110,17 +110,17 @@ const PLAYBOOK = [
   ['Nearest-first dispatch with a timer', 'Uber, Rapido', 'Urgent shifts go to the best-ranked online workers nearby with a 25-second countdown. First to accept wins.'],
   ['Expanding search radius', 'Uber, Rapido, Swiggy', 'Searches 3 km, then 5, 7 and 10 km if nobody accepts.'],
   ['Surge / dynamic pricing', 'Uber, Rapido, Zomato and Swiggy late-night fees', 'Suggested pay rises for metros, weekends, wedding season and late nights. The urgent bonus grows each search ring.'],
-  ['OTP at pickup', 'Uber, Rapido', 'Workers enter the venue’s 4-digit check-in code, and must be within 400 m to mark arrival.'],
-  ['Live tracking and ETA', 'All four', 'Live location from “Start journey” to arrival, road route and ETA for the employer, and a warning if someone looks late.'],
+  ['OTP at pickup', 'Uber, Rapido', 'Workers enter the venue’s 4-digit code to start the shift. Arrival is marked by itself within 400 m.'],
+  ['Live tracking and ETA', 'All four', 'Live location from “I’m leaving now” to arrival, road route and ETA for the employer, and a warning if someone looks late.'],
   ['Two-way ratings', 'All four', 'Businesses rate workers and workers rate businesses. Ratings feed ranking.'],
   ['Cancellation fees', 'Uber, Rapido, Ola', 'A clear fine ladder for late worker cancellations, and ₹100 compensation when a business cancels late.'],
-  ['Partner tiers and incentives', 'Uber Pro, delivery partner incentives', 'Bronze to Platinum. Gold and Platinum get early access, instant booking and priority dispatch.'],
+  ['Partner tiers and incentives', 'Uber Pro, delivery partner incentives', 'Bronze to Platinum. Gold and Platinum get early access and priority dispatch. One-tap booking is open to every worker with a checked ID and a good record.'],
   ['Subscriptions', 'Zomato Gold, Swiggy One, Rapido captain passes', 'Starter, Pro and Business plans for employers lower the service fee.'],
   ['Platform fee per transaction', 'Zomato, Swiggy', 'A 5% to 12% service fee on wages, paid by the business. Workers pay nothing.'],
   ['Ads and paid ranking', 'Zomato, Swiggy', '₹99 “Featured” boost puts a shift on top and alerts more workers.'],
   ['Masked calling', 'Zomato, Swiggy, Uber', 'In-app chat and voice calls. Phone numbers are never shown.'],
   ['Batching', 'Zomato, Swiggy', 'One post hires a whole crew, with standby workers for backup.'],
-  ['Safety tools', 'Uber, Rapido', 'SOS button with 112 and live location sharing during a shift.'],
+  ['Safety tools', 'Uber, Rapido', 'SOS button during a shift: call 112, or text your location to an emergency contact.'],
 ];
 
 export default function Research() {
@@ -272,7 +272,7 @@ export default function Research() {
                 ['Employer subscriptions', 'Pro ₹499 and Business ₹1,999 a month, for more posts, lower fees and free urgent fills.'],
                 ['Urgent replacement fee', '₹79 on Starter, ₹29 on Pro, free on Business. Waived when a worker caused the problem.'],
                 ['Featured boost', '₹99 to put a shift on top of the feed and alert more workers.'],
-                ['Instant payout fee', '₹5 for an instant UPI payout. Next-day payout is free.'],
+                ['Instant withdrawal fee', 'Shift pay goes to UPI free. Taking other wallet money out instantly costs ₹5, or nothing the next day.'],
                 ['Next: services on top', 'Background checks, uniforms and kits for caterers, micro-insurance per shift, training certificates and bulk contracts with banquet chains.'],
               ].map(([t, b]) => (
                 <div key={t} className="rounded-2xl bg-white p-5">

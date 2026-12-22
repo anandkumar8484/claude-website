@@ -1,15 +1,17 @@
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
-import { BadgeCheck, Clock, Lock, MapPin, Users, Zap, Flame } from 'lucide-react';
+import { BadgeCheck, Clock, Heart, Lock, MapPin, Users, Zap, Flame } from 'lucide-react';
 import { CategoryIcon } from '../lib/categories';
 import { inr, timeFmt, dayLabel, STATUS_LABEL, STATUS_TONE } from '../lib/format';
 import { fmtKm } from '../lib/geo';
 import { Badge, RatingInline } from './ui';
+import type { ReactNode } from 'react';
 import type { Job } from '../lib/types';
 
 // The signature element: every shift is a tear-off ticket with the pay on its stub,
 // like the "Wanted: catering boys ₹500" slips pasted on walls and lamp posts.
-export function JobTicket({ job, to, active, notch = '#F3F4F8', onHover, compact }: { job: Job; to?: string; active?: boolean; notch?: string; onHover?: (id: string | null) => void; compact?: boolean }) {
+// With an `action`, the stub carries its own button and the rest of the ticket stays a link.
+export function JobTicket({ job, to, active, notch = '#F3F4F8', onHover, compact, action }: { job: Job; to?: string; active?: boolean; notch?: string; onHover?: (id: string | null) => void; compact?: boolean; action?: ReactNode }) {
   const perHour = Math.round(job.pay / Math.max(job.hours, 1));
   const full = job.slotsLeft <= 0;
   const body = (
@@ -31,8 +33,15 @@ export function JobTicket({ job, to, active, notch = '#F3F4F8', onHover, compact
               Urgent
             </Badge>
           )}
+          {job.invited && !job.myBooking && (
+            <Badge tone="green">
+              <Heart className="h-3 w-3" aria-hidden />
+              Asked you back
+            </Badge>
+          )}
           {job.boosted && <Badge tone="amber"><Flame className="h-3 w-3" aria-hidden />Featured</Badge>}
           {job.myBooking && <Badge tone={STATUS_TONE[job.myBooking.status]}>{STATUS_LABEL[job.myBooking.status]}</Badge>}
+          {job.clash && <Badge>Same time as your shift</Badge>}
           {job.locked && (
             <Badge tone="neutral">
               <Lock className="h-3 w-3" aria-hidden />
@@ -40,7 +49,15 @@ export function JobTicket({ job, to, active, notch = '#F3F4F8', onHover, compact
             </Badge>
           )}
         </div>
-        <h3 className="line-clamp-2 font-display text-[17px] font-bold leading-snug">{job.title}</h3>
+        <h3 className="line-clamp-2 font-display text-[17px] font-bold leading-snug">
+          {to && action ? (
+            <Link to={to} className="after:absolute after:inset-0 after:z-[1] after:rounded-[18px]">
+              {job.title}
+            </Link>
+          ) : (
+            job.title
+          )}
+        </h3>
         <div className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-slate-600">
           <span className="truncate">{job.employer?.name}</span>
           {job.employer?.verified && <BadgeCheck className="h-4 w-4 shrink-0 text-neel-500" aria-label="Verified business" />}
@@ -73,10 +90,11 @@ export function JobTicket({ job, to, active, notch = '#F3F4F8', onHover, compact
         <div className="mt-2 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700">
           {job.hours} h, {inr(perHour)}/h
         </div>
+        {action && <div className="relative z-[2] mt-3 w-full">{action}</div>}
       </div>
     </article>
   );
-  return to ? (
+  return to && !action ? (
     <Link to={to} className="block rounded-[18px]">
       {body}
     </Link>

@@ -2,11 +2,11 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { db, uid, save, getUser, getJob, bookingsForJob } from '../db.js';
 import { CATEGORIES, CITIES, PLANS, TIERS, RULES, suggestPay, fillOutlook, nearestCity } from '../config.js';
-import { HttpError, logEvent } from '../core.js';
+import { HttpError, logEvent, notify } from '../core.js';
 import { ah, auth, authOptional, requireRole, num } from '../http.js';
 import { haversineKm } from '../geo.js';
 import { jobView, publicUser, LIVE_STATES, CONFIRMED_STATES } from '../services/views.js';
-import { applyToJob, cancelJob, emitJobUpdate } from '../services/shifts.js';
+import { applyToJob, cancelJob, closeShift, confirmBest, emitJobUpdate, fmtWhen } from '../services/shifts.js';
 import { startDispatch, latestDispatchFor, dispatchView } from '../services/dispatch.js';
 import { chargeToPlatform } from '../services/wallet.js';
 import { alertWorkersForJob } from '../services/alerts.js';
@@ -38,6 +38,12 @@ r.get('/meta', (_req, res) => {
       dispatch: RULES.dispatch,
       earlyAccessMinutes: RULES.earlyAccessMinutes,
       minAge: RULES.minAge,
+      instantBook: RULES.instantBook,
+      sorryCredit: RULES.sorryCredit,
+      undoMinutes: RULES.undoMinutes,
+      checkInOpensHours: RULES.checkInOpensHours,
+      autoCompleteHours: RULES.autoCompleteHours,
+      arrivedOnlyHours: RULES.arrivedOnlyHours,
     },
   });
 });
@@ -181,6 +187,10 @@ r.post(
     const used = db.jobs.filter((j) => j.employerId === e.id && j.createdAt >= monthStart.getTime()).length;
     if (used >= plan.monthlyPosts) fail(402, `You have used all ${plan.monthlyPosts} posts on the ${plan.name} plan this month. Upgrade your plan to post more shifts.`);
 
+    // "Post again": the people who worked that shift are asked first
+    const last = b.inviteFrom ? getJob(b.inviteFrom) : null;
+    const invited = last && last.employerId === e.id ? bookingsForJob(last.id).filter((x) => x.status === 'completed').map((x) => x.workerId) : [];
+
     const urgent = !!b.urgent;
     const job = {
       id: uid('job'),
@@ -206,16 +216,20 @@ r.post(
       checkinCode: String(crypto.randomInt(1000, 9999)),
       createdAt: Date.now(),
       earlyAccessUntil: urgent ? 0 : Date.now() + RULES.earlyAccessMinutes * 60000,
+      invited,
     };
     db.jobs.push(job);
     if (job.boosted) chargeToPlatform(e, 'boost', RULES.boostFee, { jobId: job.id, note: 'Featured shift boost' });
     logEvent('job_posted', `${e.business?.name} posted ${job.title} (${slots} × ₹${pay}) in ${job.city}`, { jobId: job.id });
+    for (const id of invited) {
+      notify(id, { type: 'job', priority: 'high', title: `${e.business?.name} wants you back`, body: `₹${pay}, ${fmtWhen(startAt)}. You are asked first: book it in one tap.`, link: `/w/jobs/${job.id}` });
+    }
     const alerted = alertWorkersForJob(job);
     let dispatch = null;
     if (urgent) dispatch = startDispatch(job, { reason: 'urgent', needed: slots });
-    else if (!e.isBot) botsApplyToJob(job, Math.min(slots + 2, 5));
+    else if (!e.isBot) botsApplyToJob(job, Math.min(slots + 2, 5), invited);
     save();
-    res.json({ job: jobView(job, e), alerted, dispatchId: dispatch?.id || null });
+    res.json({ job: jobView(job, e), alerted, invited: invited.length, dispatchId: dispatch?.id || null });
   }),
 );
 
@@ -270,6 +284,29 @@ r.post(
     const d = startDispatch(job, { reason: 'urgent', needed: Math.max(1, num(req.body.needed, 1)) });
     if (!d) fail(409, 'All slots are already filled.');
     res.json({ dispatch: dispatchView(d) });
+  }),
+);
+
+r.post(
+  '/jobs/:id/close',
+  auth,
+  requireRole('employer', 'admin'),
+  ah((req, res) => {
+    const job = ownJob(req);
+    const result = closeShift(job);
+    res.json({ job: jobView(job, req.user), ...result });
+  }),
+);
+
+r.post(
+  '/jobs/:id/confirm-best',
+  auth,
+  requireRole('employer', 'admin'),
+  ah((req, res) => {
+    const job = ownJob(req);
+    if (!['open', 'filled'].includes(job.status)) fail(409, 'This shift is closed.');
+    const result = confirmBest(job);
+    res.json({ job: jobView(job, req.user), ...result });
   }),
 );
 

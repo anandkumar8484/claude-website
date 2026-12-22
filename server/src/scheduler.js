@@ -32,7 +32,7 @@ function tick() {
         type: 'reminder',
         priority: 'high',
         title: `Leave by ${fmtTime(job.startAt - (eta + 15) * 60000)} for ${job.title}`,
-        body: `It takes about ${eta} min to get there. Tap Start journey when you leave so the employer can see you coming.`,
+        body: `It takes about ${eta} min to get there. Tap "I'm leaving now" when you go, so the business can see you coming.`,
         link: `/w/shifts/${b.id}`,
       });
     }
@@ -67,7 +67,10 @@ function tick() {
       }
     }
 
-    if (['checked_in', 'arrived'].includes(b.status) && now > job.endAt + RULES.autoCompleteHours * 3600000) {
+    // Checked in: pay goes out the same night even if the business forgets. Only
+    // arrived, never checked in: the business gets a day to say they did not work.
+    const payAfter = { checked_in: RULES.autoCompleteHours, arrived: RULES.arrivedOnlyHours }[b.status];
+    if (payAfter && now > job.endAt + payAfter * 3600000) {
       try {
         completeBooking(b, { auto: true });
       } catch {
@@ -79,6 +82,23 @@ function tick() {
   for (const job of db.jobs) {
     if (['open', 'filled'].includes(job.status) && now > job.endAt) {
       const live = bookingsForJob(job.id).some((b) => LIVE_STATES.includes(b.status));
+      const toPay = bookingsForJob(job.id).filter((b) => b.status === 'checked_in').length;
+      const unsure = bookingsForJob(job.id).filter((b) => b.status === 'arrived').length;
+      if ((toPay || unsure) && !job.remindedClose && !getUser(job.employerId)?.isBot) {
+        job.remindedClose = true;
+        notify(job.employerId, {
+          type: 'reminder',
+          priority: 'high',
+          title: `Pay your team for ${job.title}`,
+          body: [
+            toPay && `${toPay} worker${toPay > 1 ? 's' : ''} finished. Pay everyone in one tap, or wages go out on their own at ${fmtTime(job.endAt + RULES.autoCompleteHours * 3600000)}.`,
+            unsure && `${unsure} reached the venue but never checked in. Pay them, or mark that they did not work, within ${RULES.arrivedOnlyHours} hours.`,
+          ]
+            .filter(Boolean)
+            .join(' '),
+          link: `/e/jobs/${job.id}`,
+        });
+      }
       if (!live) job.status = jobCounts(job).confirmed > 0 ? 'completed' : 'expired';
     }
   }

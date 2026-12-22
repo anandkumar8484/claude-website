@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { AlertTriangle, ChevronRight, FlaskConical, MapPin, Navigation, Plus, UserX, Users } from 'lucide-react';
+import { AlertTriangle, ChevronRight, FlaskConical, MapPin, Navigation, Plus, Repeat, UserX, Users } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
@@ -134,7 +134,7 @@ export default function Dashboard() {
           <Empty
             icon={<Users className="h-8 w-8" />}
             title={tab === 'upcoming' ? 'No upcoming shifts' : 'No past shifts yet'}
-            body="Post a shift and nearby workers who match get an alert within seconds."
+            body="Three answers and your shift is live. Matching workers nearby are told straight away."
             action={
               <Link to="/e/post" className="inline-flex h-10 items-center rounded-xl bg-neel-600 px-4 font-semibold text-white">
                 Post a shift
@@ -146,8 +146,8 @@ export default function Dashboard() {
             {list.map((j) => {
               const filled = Math.min(j.slots, j.confirmed);
               return (
-                <li key={j.id}>
-                  <Link to={`/e/jobs/${j.id}`} className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-white p-4 transition hover:border-neel-300 sm:flex-nowrap">
+                <li key={j.id} className={clsx(tab === 'past' && 'flex flex-col gap-2 sm:flex-row sm:items-center')}>
+                  <Link to={`/e/jobs/${j.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-4 rounded-2xl border border-line bg-white p-4 transition hover:border-neel-300 sm:flex-nowrap">
                     <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-neel-50 text-neel-600">
                       <CategoryIcon id={j.category} className="h-5 w-5" />
                     </div>
@@ -175,12 +175,20 @@ export default function Dashboard() {
                         <div className={clsx('h-full rounded-full', filled >= j.slots ? 'bg-mehendi-500' : 'bg-neel-500')} style={{ width: `${(filled / j.slots) * 100}%` }} />
                       </div>
                     </div>
-                    <div className="hidden text-center sm:block">
-                      <div className="text-xs text-slate-500">Check-in code</div>
-                      <div className="num font-display text-lg font-bold tracking-widest">{j.checkinCode}</div>
-                    </div>
+                    {tab === 'upcoming' && (
+                      <div className="flex items-baseline gap-2 text-center sm:block">
+                        <div className="text-xs text-slate-500">Check-in code</div>
+                        <div className="num font-display text-lg font-bold tracking-widest">{j.checkinCode}</div>
+                      </div>
+                    )}
                     <ChevronRight className="hidden h-5 w-5 shrink-0 text-slate-400 sm:block" />
                   </Link>
+                  {tab === 'past' && (
+                    <Link to={`/e/post?from=${j.id}`} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-haldi-400 px-4 font-semibold text-ink hover:bg-haldi-300">
+                      <Repeat className="h-4 w-4" />
+                      Post again
+                    </Link>
+                  )}
                 </li>
               );
             })}

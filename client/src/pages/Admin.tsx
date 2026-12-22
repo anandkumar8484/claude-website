@@ -131,7 +131,7 @@ export default function Admin() {
         <Stat label="Avg worker rating" value={`${k.avgRating}★`} />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <section className="overflow-hidden rounded-3xl border border-line bg-white">
           <div className="flex flex-wrap items-center justify-between gap-3 p-4">
             <select className="field w-auto" value={city} onChange={(e) => setCity(e.target.value)} aria-label="City">

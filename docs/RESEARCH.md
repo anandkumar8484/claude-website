@@ -21,7 +21,7 @@ Figures are from public reporting up to 2025. The interactive version, with a un
 | Live tracking and ETA | Removes anxiety for the waiting side | Both sides see each other on the map, with ETA and "may be late" warnings |
 | OTP to start a ride | Proves the right person showed up | 4-digit check-in code plus a 400 m geofence |
 | Ratings on both sides | Quality and trust | Workers and businesses rate each other after every shift |
-| Partner tiers and incentives | Rewards reliability | Bronze to Platinum: early access, instant book, priority dispatch |
+| Partner tiers and incentives | Rewards reliability | Bronze to Platinum: early access and priority dispatch |
 | Cancellation fees | Protects the other side's time | Fines by notice period, strikes, 7-day pause |
 | Platform fee and subscriptions | Steady revenue without squeezing partners | Workers keep 100% of wages. Businesses pay 5 to 12% service fee or a monthly plan |
 | In-app chat and masked calls | Coordination without sharing phone numbers | Chat and voice calls tied to a booking |
@@ -30,7 +30,7 @@ Figures are from public reporting up to 2025. The interactive version, with a un
 
 - **Workers keep 100% of the posted wage.** Students earning ₹400 to ₹700 a shift will not accept a commission.
 - **Businesses pay** a service fee on wages (12% Starter, 8% Pro at ₹499 a month, 5% Business at ₹1,999 a month), plus optional boosts (₹99) and urgent search (₹79 on Starter, ₹29 on Pro, free on Business).
-- **Small extras:** ₹5 instant payouts for workers (free for Platinum).
+- **Small extras:** ₹5 for an instant withdrawal of other wallet money (free for Platinum). Shift pay goes to UPI free.
 - **Fines are not revenue.** They fund the replacement worker's urgent bonus.
 - Example: a 6-person catering shift at ₹650 each is ₹3,900 in wages, and ₹468 in fees on Starter.
 

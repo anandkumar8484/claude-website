@@ -10,8 +10,8 @@ import { fetchRoute } from './routing.js';
 import { acceptOffer, declineOffer } from './dispatch.js';
 import { startJourney, markArrived, checkIn, completeBooking, rateBooking, applyToJob, updateWorkerLocation, confirmBooking, fmtTime } from './shifts.js';
 import { postMessage } from './chat.js';
-import { statsOf } from './reliability.js';
-import { LIVE_STATES } from './views.js';
+import { statsOf, isPriorityTier } from './reliability.js';
+import { LIVE_STATES, overlapping } from './views.js';
 
 const journeys = new Map();
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -30,10 +30,10 @@ function busyNow(u) {
 }
 
 // Make sure there are some online bot workers around a point (the demo city's supply pool)
-export function ensureBotsNear(center, count, { minKm = 1, maxKm = 6, online = true, exclude = [] } = {}) {
+export function ensureBotsNear(center, count, { minKm = 1, maxKm = 6, online = true, exclude = [], freeFor = null } = {}) {
   const city = nearestCity(center).name;
   const pool = db.users
-    .filter((u) => u.isBot && u.role === 'worker' && u.onboarded && !busyNow(u) && !exclude.includes(u.id))
+    .filter((u) => u.isBot && u.role === 'worker' && u.onboarded && !busyNow(u) && !exclude.includes(u.id) && !(freeFor && overlapping(u, freeFor)))
     .map((u) => ({ u, d: haversineKm(u.location || u.home, center) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, count);
@@ -141,8 +141,12 @@ export function resumeBotJourneys() {
 }
 
 // A handful of bot workers apply to a real employer's new job over the next minute
-export function botsApplyToJob(job, n = 4) {
-  const bots = ensureBotsNear(job.location, n + 3, { minKm: 1, maxKm: 9 });
+// Gold and Platinum (and people asked back) come first; the rest wait for the
+// early-access window to pass, like real workers do.
+export function botsApplyToJob(job, n = 4, invited = []) {
+  const back = invited.map(getUser).filter((u) => u?.isBot);
+  const near = ensureBotsNear(job.location, n + 8, { minKm: 1, maxKm: 9, exclude: invited, freeFor: job });
+  const bots = [...back, ...near.sort((a, b) => isPriorityTier(b) - isPriorityTier(a))];
   const notes = [
     'I have done 10+ wedding caterings. Available full shift.',
     'College student, free in the evening. Will come in proper uniform.',
@@ -151,8 +155,9 @@ export function botsApplyToJob(job, n = 4) {
     'Worked at banquets in this area before.',
     'Punctual and hardworking. Have my own bike.',
   ];
-  bots.slice(0, n).forEach((bot, i) => {
-    later(rand(4000, 12000) + i * rand(5000, 11000), () => {
+  bots.slice(0, Math.max(n, back.length)).forEach((bot, i) => {
+    const wait = isPriorityTier(bot) || invited.includes(bot.id) ? 0 : Math.max(0, job.earlyAccessUntil - Date.now());
+    later(wait + rand(4000, 12000) + i * rand(2000, 5000), () => {
       if (job.status !== 'open' && job.status !== 'filled') return;
       applyToJob(bot, job, pick(notes));
     });
