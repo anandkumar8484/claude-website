@@ -33,6 +33,7 @@ export function spotFor(u, job) {
 // Each friend's booking points at the lead's with friendOf.
 export const friendsWelcome = (job) => job.friends !== false && job.slots >= RULES.friends.minSlots;
 const WAITING = ['applied', 'standby'];
+const chosen = (b) => (b.friend ? (b.friend.want ?? 1) : 0); // friends the worker said they would bring
 export const onShift = (b) => [...WAITING, ...CONFIRMED_STATES].includes(b.status);
 export const groupIdOf = (b) => b.friendOf || b.id;
 
@@ -42,22 +43,21 @@ export const matesOf = (b) => bookingsForJob(b.jobId).filter((x) => x.id !== b.i
 // How many spots are being kept for friends who have not booked yet
 export function heldBy(b) {
   if (!LIVE_STATES.includes(b.status) || !(b.friend?.heldUntil > Date.now())) return 0;
-  return Math.max(0, (b.friend.want ?? 1) - matesOf(b).length);
+  return Math.max(0, chosen(b) - matesOf(b).length);
 }
 export const holdsOn = (job, exceptId) => bookingsForJob(job.id).filter((b) => b.id !== exceptId && heldBy(b) > 0);
 
 // Spots left for more friends, after everyone in the group who still waits for a yes
 const freeFor = (lead, job) => Math.max(0, openSpots(job, lead.id) - [lead, ...matesOf(lead)].filter((b) => WAITING.includes(b.status)).length);
 
-// How many friends this worker can bring in all, counting those who have booked.
-// Never more than the shift has spots for, and only the lead invites.
+// How many friends this group can have in all: those who have booked, and those still to
+// come out of the number chosen when booking, as long as the shift has spots for them.
 export function friendRoom(b, job) {
-  if (!friendsWelcome(job) || !['applied', 'confirmed', 'on_the_way'].includes(b.status) || job.startAt <= Date.now()) return 0;
   const joined = matesOf(b).length;
-  if (b.friendOf && joined) return 0;
-  return Math.max(joined, Math.min(RULES.friends.max, joined + freeFor(b, job)));
+  const toCome = chosen(b) - joined;
+  if (toCome < 1 || !['applied', 'confirmed'].includes(b.status) || job.startAt <= Date.now()) return joined;
+  return joined + Math.min(toCome, freeFor(b, job));
 }
-export const canInvite = (b, job) => friendRoom(b, job) > matesOf(b).length;
 
 // Until when spots can be kept for friends. None are kept close to the start or during an
 // urgent search, when an empty spot hurts the business most, nor when men and women have
@@ -69,28 +69,16 @@ function holdUntil(job) {
   return until > Date.now() ? until : 0;
 }
 
-export function makeInvite(b, job, want = 1) {
-  const joined = matesOf(b).length;
-  if (!joined) b.friendOf = null; // the one who brought them has left, so they can start their own group
-  b.friend ??= { code: null, heldUntil: 0 };
-  b.friend.code ??= crypto.randomBytes(6).toString('base64url');
-  b.friend.want = Math.max(joined, Math.min(want, friendRoom(b, job)));
-  // the time starts once per booking, so spots cannot be kept back again and again
-  if (b.status === 'confirmed' && !b.friend.held && openSpots(job) > 0) {
-    b.friend.heldUntil = holdUntil(job);
-    b.friend.held = true;
-  }
-  return b.friend;
-}
-
-// Coming alone after all: the old link stops working for the group and the spots open up again
-export function dropInvite(b) {
-  if (b.friend) Object.assign(b.friend, { code: null, heldUntil: 0, want: 0 });
+// Friends are chosen while booking, and only then. The number cannot be changed afterwards,
+// so the business knows from the start how many people are coming together.
+export function makeInvite(b, job, want) {
+  const n = friendsWelcome(job) ? Math.min(want, RULES.friends.max, freeFor(b, job)) : 0;
+  if (n >= 1) b.friend = { code: crypto.randomBytes(6).toString('base64url'), want: n, heldUntil: b.status === 'confirmed' ? holdUntil(job) : 0 };
 }
 
 // The booking a friend's link belongs to
 export const findLink = (job, code, workerId) => (code ? bookingsForJob(job.id).find((b) => b.friend?.code === code && b.workerId !== workerId && ['applied', ...LIVE_STATES].includes(b.status)) || null : null);
-export const groupFull = (lead) => matesOf(lead).length >= RULES.friends.max;
+export const groupFull = (lead) => matesOf(lead).length >= chosen(lead);
 // The same, only while the group and the shift both have room for one more
 export function findInvite(job, code, workerId) {
   const lead = findLink(job, code, workerId);

@@ -1,4 +1,4 @@
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { Loader2, Star, X, Medal, Award, Crown, Gem } from 'lucide-react';
 import { avatarColor, initials, type Tone } from '../lib/format';
@@ -129,7 +129,31 @@ export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: 
   );
 }
 
-export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title?: string; children: ReactNode; wide?: boolean }) {
+/** The title and the footer stay put. Only the middle scrolls, with a soft fade when there is more below. */
+export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title?: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const body = useRef<HTMLDivElement>(null);
+  const [below, setBelow] = useState(false);
+  const look = () => body.current && setBelow(body.current.scrollHeight - body.current.scrollTop - body.current.clientHeight > 4);
+  useEffect(() => {
+    if (!open || !body.current) return;
+    const seen = new ResizeObserver(look);
+    seen.observe(body.current);
+    seen.observe(body.current.firstElementChild!);
+    return () => seen.disconnect();
+  }, [open]);
+  // the page behind stays still and hides its own scroll bar; the padding stops it jumping sideways
+  useEffect(() => {
+    if (!open) return;
+    const page = document.documentElement;
+    const { overflow, paddingRight } = page.style;
+    const bar = window.innerWidth - page.clientWidth;
+    page.style.overflow = 'hidden';
+    if (bar > 0) page.style.paddingRight = `${bar}px`;
+    return () => {
+      page.style.overflow = overflow;
+      page.style.paddingRight = paddingRight;
+    };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const fn = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -138,23 +162,29 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[1200] flex items-end justify-center bg-ink/50 sm:items-center sm:p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[1200] !m-0 flex items-end justify-center bg-ink/50 sm:items-center sm:p-4" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onMouseDown={(e) => e.stopPropagation()}
-        className={clsx('max-h-[92vh] w-full animate-pop overflow-y-auto rounded-t-3xl bg-white p-5 shadow-lift sm:rounded-3xl', wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
+        className={clsx('flex max-h-[92vh] w-full animate-pop flex-col overflow-hidden rounded-t-3xl bg-white shadow-lift sm:rounded-3xl', wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
       >
         {title && (
-          <div className="mb-4 flex items-start justify-between gap-4">
+          <div className="flex shrink-0 items-start justify-between gap-4 px-5 pb-3 pt-5">
             <h2 className="text-xl font-bold">{title}</h2>
             <button onClick={onClose} className="-m-1 rounded-lg p-1 text-slate-500 hover:bg-slate-100" aria-label="Close">
               <X className="h-5 w-5" />
             </button>
           </div>
         )}
-        {children}
+        <div className="relative flex min-h-0 flex-col">
+          <div ref={body} onScroll={look} className="scrollbar-none overflow-y-auto overscroll-contain">
+            <div className={clsx('px-5', title ? 'pt-1' : 'pt-5', footer ? 'pb-1' : 'pb-5')}>{children}</div>
+          </div>
+          {below && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent" aria-hidden />}
+        </div>
+        {footer && <div className="shrink-0 px-5 pb-5 pt-3">{footer}</div>}
       </div>
     </div>
   );
@@ -246,11 +276,12 @@ export function Logo({ light, className }: { light?: boolean; className?: string
 }
 
 /** Phone and tablet: keeps the page's one main action in reach, above the tab bar */
-export function ActionBar({ children }: { children: ReactNode }) {
+export function ActionBar({ children, top }: { children: ReactNode; top?: ReactNode }) {
   return (
     <>
-      <div className="h-20 lg:hidden" aria-hidden />
+      <div className={clsx('lg:hidden', top ? 'h-36' : 'h-20')} aria-hidden />
       <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-line bg-white px-4 py-3 md:bottom-0 md:left-[248px] lg:hidden">
+        {top && <div className="mx-auto mb-3 max-w-[1200px]">{top}</div>}
         <div className="mx-auto flex max-w-[1200px] items-center gap-4">{children}</div>
       </div>
     </>

@@ -80,6 +80,14 @@ export function undoUntil(b) {
   return b?.source === 'instant' && b.status === 'confirmed' ? b.confirmedAt + RULES.undoMinutes * 60000 : 0;
 }
 
+/** What the business pays this worker if it cancels now. Never more than the wage already set aside for them. */
+export function cancelPay(b, job, now = Date.now()) {
+  const r = RULES.employerCancel;
+  if (!['confirmed', 'on_the_way', 'arrived'].includes(b.status) || job.startAt - now >= r.noticeHours * 3600000) return 0;
+  const share = b.status === 'arrived' ? r.arrived : b.status === 'on_the_way' ? r.onTheWay : 0;
+  return Math.max(r.compensation, Math.round((b.escrow || job.pay) * share));
+}
+
 export function previewCancel(worker, job, reason, booking = null) {
   const hoursBefore = (job.startAt - Date.now()) / 3600000;
   if (undoUntil(booking) > Date.now()) {

@@ -11,7 +11,6 @@ import {
   cancelByWorker,
   cancelByEmployer,
   confirmGroup,
-  inviteFriends,
   startJourney,
   setTravelPlan,
   markArrived,
@@ -94,20 +93,14 @@ r.get('/bookings/:id/cancel-preview', auth, ah((req, res) => {
 
 r.post('/bookings/:id/cancel', auth, ah((req, res) => {
   const { b, isWorker } = load(req);
-  const result = isWorker ? cancelByWorker(b, req.body.reason, req.body.note) : cancelByEmployer(b, req.body.reason || 'Plans changed');
+  const result = isWorker ? cancelByWorker(b, req.body.reason, req.body.note) : cancelByEmployer(b, req.body.reason || 'Plans changed', { agreed: req.body.agreed });
   res.json({ booking: bookingView(b, req.user), result });
-}));
-
-r.post('/bookings/:id/invite', auth, ah((req, res) => {
-  const { b } = load(req, { as: 'worker' });
-  inviteFriends(b, Math.round(num(req.body?.friends, 1)));
-  send(res, b, req.user);
 }));
 
 // Demo helper: a simulated friend uses the link
 r.post('/bookings/:id/invite/demo', auth, ah((req, res) => {
   const { b } = load(req, { as: 'worker' });
-  if (!b.friend?.code) fail(409, 'Make the link first.');
+  if (!b.friend?.code) fail(409, 'This booking has no friends to bring.');
   if (!botFriendJoins(b)) fail(409, 'No simulated friend could take the spot. Try another shift.');
   send(res, b, req.user);
 }));

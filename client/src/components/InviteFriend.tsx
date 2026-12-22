@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { CheckCircle2, Clock, Copy, FlaskConical, MessageCircle, Share2, Users } from 'lucide-react';
 import { api, errMsg } from '../lib/api';
-import { useAuth } from '../store/auth';
 import { toast } from '../store/ui';
 import { inr, timeFmt, whenLabel } from '../lib/format';
 import { listNames, workLine } from '../lib/work';
@@ -9,16 +8,34 @@ import { copyText } from '../lib/share';
 import { Button, Segmented } from './ui';
 import type { Booking } from '../lib/types';
 
-/** None, 1, 2, 3: never more friends than the shift has spots for */
-export const friendOptions = (max: number, min = 0) => Array.from({ length: max - min + 1 }, (_, i) => ({ value: String(min + i), label: min + i ? String(min + i) : 'None' }));
+/** Asked before booking, and only then. Never more friends than the shift has spots for. */
+export function BringFriends({ max, value, onChange, compact }: { max: number; value: number; onChange: (n: number) => void; compact?: boolean }) {
+  const options = Array.from({ length: max + 1 }, (_, i) => ({ value: String(i), label: i ? String(i) : 'None' }));
+  return (
+    <div className={compact ? 'flex items-center justify-between gap-3' : 'rounded-xl bg-mist px-3 py-3'}>
+      <div className={compact ? 'min-w-0' : 'mb-2'}>
+        <div className="flex items-center gap-1.5 text-sm font-bold">
+          <Users className="h-4 w-4 shrink-0 text-neel-500" aria-hidden />
+          Bringing friends?
+        </div>
+        <p className="text-xs text-slate-600">{compact ? 'Choose before you book' : 'Choose before you book. You cannot add friends later.'}</p>
+      </div>
+      <Segmented value={String(value)} onChange={(v) => onChange(Number(v))} options={options} className={compact ? 'shrink-0' : 'bg-white'} />
+      {!compact && value > 0 && (
+        <p className="mt-2 text-xs text-slate-600">
+          {value > 1 ? `After booking, send this shift to your ${value} friends. Each books their own spot and gets their own pay.` : 'After booking, send this shift to your friend. They book their own spot and get their own pay.'}
+        </p>
+      )}
+    </div>
+  );
+}
 
 const friends = (n: number) => (n === 1 ? 'your friend' : `your ${n} friends`);
 
-// Coming alone or as a group. Friends get one link to the same shift and each books for
-// themselves, so everyone has their own ID check and pay.
+// After booking: who is coming along, and the link for the friends chosen while booking.
+// Nobody can be added here, and once the worker sets off only the names are left.
 export function InviteFriend({ b, onChange }: { b: Booking; onChange: (b: Booking) => void }) {
-  const max = useAuth((s) => s.meta)!.rules.friends.max;
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const job = b.job!;
   const mates = b.group?.mates || [];
 
@@ -36,30 +53,20 @@ export function InviteFriend({ b, onChange }: { b: Booking; onChange: (b: Bookin
   }
 
   const joined = mates.length;
-  const room = b.friendRoom ?? 0;
-  if (!joined && !room) {
-    // the business allows friends, but every spot is taken
-    if (!job.friends || !['applied', 'confirmed', 'on_the_way'].includes(b.status) || job.startAt <= Date.now()) return null;
-    return (
-      <p className="flex items-center gap-3 rounded-2xl border border-line bg-white p-4 text-sm text-slate-600">
-        <Users className="h-5 w-5 shrink-0 text-slate-400" aria-hidden />
-        No spots are left on this shift, so you cannot bring a friend.
-      </p>
-    );
-  }
-  const most = Math.max(room, joined);
-  const want = b.invite ? Math.max(joined, Math.min(most, b.invite.friends)) : joined;
-  const toCome = want - joined;
+  const open = ['applied', 'confirmed'].includes(b.status) && job.startAt > Date.now();
+  const missing = open && b.invite ? Math.max(0, b.invite.friends - joined) : 0;
+  const toCome = Math.min(missing, Math.max(0, (b.friendRoom ?? 0) - joined)); // spots can run out
+  if (!joined && !missing) return null;
 
-  const send = async (path: string, key: string, body?: object) => {
-    setBusy(key);
+  const demoFriend = async () => {
+    setBusy(true);
     try {
-      const r = await api.post<{ booking: Booking }>(`/bookings/${b.id}/${path}`, body);
+      const r = await api.post<{ booking: Booking }>(`/bookings/${b.id}/invite/demo`);
       onChange(r.booking);
     } catch (e) {
-      toast({ title: 'Could not change that', body: errMsg(e), tone: 'red' });
+      toast({ title: 'Could not add the demo friend', body: errMsg(e), tone: 'red' });
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
@@ -73,13 +80,10 @@ export function InviteFriend({ b, onChange }: { b: Booking; onChange: (b: Bookin
 
   return (
     <section className="rounded-2xl border border-line bg-white p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-sm font-bold">
-          <Users className="h-5 w-5 text-neel-500" aria-hidden />
-          {most > joined ? 'How many friends are coming?' : 'Coming with you'}
-        </h2>
-        {most > joined && <Segmented value={String(want)} onChange={(v) => !busy && v !== String(want) && send('invite', 'count', { friends: Number(v) })} options={friendOptions(most, joined)} />}
-      </div>
+      <h2 className="flex items-center gap-2 text-sm font-bold">
+        <Users className="h-5 w-5 text-neel-500" aria-hidden />
+        {joined ? 'Coming with you' : `Bringing ${friends(missing)}`}
+      </h2>
       {joined > 0 && (
         <ul className="mt-3 space-y-1.5 text-sm">
           {mates.map((m, i) => {
@@ -96,7 +100,9 @@ export function InviteFriend({ b, onChange }: { b: Booking; onChange: (b: Bookin
           })}
         </ul>
       )}
-      {!toCome && joined > 0 && room <= joined && <p className="mt-2 text-sm text-slate-600">{joined >= max ? 'That is the most friends one worker can bring.' : 'No spots are left for another friend.'}</p>}
+      {missing > toCome && (
+        <p className="mt-2 text-sm text-slate-600">{toCome ? `Only ${toCome} ${toCome > 1 ? 'spots are' : 'spot is'} left for your friends now.` : `No spots are left for ${joined ? 'another friend' : friends(missing)}.`}</p>
+      )}
       {toCome > 0 && b.invite && (
         <div className="mt-3 space-y-3 border-t border-line pt-3">
           <p className="text-sm text-slate-600">
@@ -126,7 +132,7 @@ export function InviteFriend({ b, onChange }: { b: Booking; onChange: (b: Bookin
               </Button>
             )}
           </div>
-          <button onClick={() => send('invite/demo', 'demo')} disabled={!!busy} className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-neel-600 hover:underline">
+          <button onClick={demoFriend} disabled={busy} className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-neel-600 hover:underline">
             <FlaskConical className="h-4 w-4" aria-hidden />
             Try it: a demo friend books now
           </button>

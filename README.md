@@ -59,14 +59,14 @@ On Render's free plan the site sleeps after 15 minutes without visitors and take
 
 ## What is in it
 
-**For workers:** phone OTP sign-up, 2-step onboarding (age 18+, skills, location, ID check, optional UPI, the three key rules), a feed sorted by match, distance, pay or start time, list and map views, job alerts, early access for Gold+ workers, one-tap booking for anyone with a checked ID and 70+ reliability (free to undo for 10 minutes), a travel planner (walk, bike taxi, auto, bus or metro with fare, time and "leave by"), live trip with GPS or a simulated ride, arrival marked automatically within 400 m, a 4-digit check-in code that starts the shift, a working timer, escrowed pay that lands in the wallet when the shift closes, withdrawals to UPI, one-tap ratings, tiers, SOS and coming as a group (one link for up to 3 friends, while spots are left).
+**For workers:** phone OTP sign-up, 2-step onboarding (age 18+, skills, location, ID check, optional UPI, the three key rules), a feed sorted by match, distance, pay or start time, list and map views, job alerts, early access for Gold+ workers, one-tap booking for anyone with a checked ID and 70+ reliability (free to undo for 10 minutes), a travel planner (walk, bike taxi, auto, bus or metro with fare, time and "leave by"), live trip with GPS or a simulated ride, arrival marked automatically within 400 m, a 4-digit check-in code that starts the shift, a working timer, escrowed pay that lands in the wallet when the shift closes, withdrawals to UPI, one-tap ratings, tiers, SOS and coming as a group (up to 3 friends, chosen before booking and never after, who then book with one link).
 
 **For businesses:** onboarding with a map pin, a three-question post-a-shift form with a dynamic pay suggestion (city, weekend, wedding season, late night) and a fill-speed forecast, standby workers, instant book, featured boost, urgent search, applicant ranking by match score, confirm, standby or decline, live map of workers on the way with ETAs, at-risk warnings, no-show reporting, confirm the best matches in one tap, pay the whole team in one tap, post a past shift again with its workers asked first, ratings, plans, and a wallet that never goes below zero: the wage and the service fee are set aside together when a worker books, and when money is short a message says how much to add by UPI, card or net banking.
 
 **The safety net when a worker drops out:**
 
-1. A standby worker is promoted first.
-2. Otherwise an urgent search starts. Online workers within 3 km get a 25-second offer, then 5, 7 and 10 km, with a bonus that rises each round (15% to 50% of pay).
+1. A standby worker is promoted first, however early the worker cancels.
+2. Otherwise, if the shift starts within 48 hours, an urgent search starts by itself at no extra fee. Online workers within 3 km get a 25-second offer, then 5, 7 and 10 km, with a bonus that rises each round (15% to 50% of pay). Earlier than 48 hours, the spot simply opens again for everyone.
 3. The cancelling worker's fine funds that bonus.
 4. If nobody accepts, the business gets sorry credit (₹100, or ₹250 on the Business plan's fill guarantee).
 
@@ -79,6 +79,8 @@ On Render's free plan the site sleeps after 15 minutes without visitors and take
 | 2 to 6 hours | ₹40 | −10 | no |
 | Under 2 hours | ₹80 | −15 | yes |
 | No-show | ₹150 | −25 | yes |
+
+When a business cancels in the last 6 hours, it pays the worker ₹100, or 25% of the wage if they are on the way, or 50% if they have reached the venue (never less than ₹100). It comes out of the wage already set aside, and the business sees the exact amount first.
 
 3 strikes in 30 days pause the account for 7 days. One emergency each month is forgiven. Shifts completed on time add reliability, and tiers (Bronze, Silver, Gold, Platinum) unlock early access and priority in urgent dispatch.
 

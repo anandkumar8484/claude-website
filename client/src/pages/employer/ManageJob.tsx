@@ -64,7 +64,7 @@ export default function ManageJob() {
   const [busy, setBusy] = useState<string | null>(null);
   const [payAll, setPayAll] = useState(false);
   const [cancelJobOpen, setCancelJobOpen] = useState(false);
-  const [dropFor, setDropFor] = useState<Booking | null>(null);
+  const [dropId, setDropId] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const watchRef = useRef<number | null>(null);
   const tab = (params.get('tab') as 'team' | 'applicants' | 'map') || 'team';
@@ -111,6 +111,7 @@ export default function ManageJob() {
       load();
     } catch (e) {
       if (!askForMoney(e, { label: 'Continue', run: () => act(key, fn, ok) })) toast({ title: 'That did not work', body: errMsg(e), tone: 'red' });
+      load(); // what is on screen may be out of date
     } finally {
       setBusy(null);
     }
@@ -155,6 +156,8 @@ export default function ManageJob() {
 
   const team = bookings.filter((b) => TEAM.includes(b.status));
   const applicants = bookings.filter((b) => APPLICANTS.includes(b.status));
+  const dropFor = bookings.find((b) => b.id === dropId); // looked up, so it follows them as they travel
+  const cancelCost = team.reduce((sum, b) => sum + (b.ifCancelled || 0), 0);
   const activeTeam = team.filter((b) => b.status !== 'no_show');
   const filled = bookings.filter((b) => ['confirmed', 'on_the_way', 'arrived', 'checked_in', 'completed'].includes(b.status)).length;
   const open = ['open', 'filled'].includes(job.status) && job.endAt > now;
@@ -286,7 +289,10 @@ export default function ManageJob() {
                 </Button>
               )}
               {!working.length && (
-                <Button variant="outline" size="sm" onClick={() => setCancelJobOpen(true)}>
+                <Button variant="outline" size="sm" onClick={() => {
+                    load();
+                    setCancelJobOpen(true);
+                  }}>
                   Cancel shift
                 </Button>
               )}
@@ -401,7 +407,10 @@ export default function ManageJob() {
                       </Button>
                     )}
                     {['confirmed'].includes(b.status) && (
-                      <Button size="sm" variant="ghost" onClick={() => setDropFor(b)}>
+                      <Button size="sm" variant="ghost" onClick={() => {
+                          load();
+                          setDropId(b.id);
+                        }}>
                         Remove
                       </Button>
                     )}
@@ -565,14 +574,14 @@ export default function ManageJob() {
         </div>
       </Modal>
 
-      <Modal open={!!dropFor} onClose={() => setDropFor(null)} title={dropFor ? `Remove ${dropFor.worker?.name}?` : ''}>
+      <Modal open={!!dropFor} onClose={() => setDropId(null)} title={dropFor ? `Remove ${dropFor.worker?.name}?` : ''}>
         <p className="text-sm text-slate-600">
-          {job.startAt - now < meta.rules.employerCancel.noticeHours * 3600000
-            ? `The shift starts in under ${meta.rules.employerCancel.noticeHours} hours, so ${inr(meta.rules.employerCancel.compensation)} is paid to them as compensation from your wallet. Their locked wage comes back to you.`
-            : 'Their locked wage comes back to your wallet. Removing workers often lowers your rating with workers.'}
+          {dropFor?.ifCancelled
+            ? `${dropFor.status === 'arrived' ? 'They have reached the venue' : dropFor.status === 'on_the_way' ? 'They are already on the way' : `The shift starts in under ${meta.rules.employerCancel.noticeHours} hours`}, so they are paid ${inr(dropFor.ifCancelled)}. It comes out of the wage set aside for them, and the rest goes back to your wallet.`
+            : 'The wage and our fee set aside for them go back to your wallet. Removing workers often lowers your rating with workers.'}
         </p>
         <div className="mt-5 grid grid-cols-2 gap-2">
-          <Button variant="outline" onClick={() => setDropFor(null)}>
+          <Button variant="outline" onClick={() => setDropId(null)}>
             Keep them
           </Button>
           <Button
@@ -581,23 +590,51 @@ export default function ManageJob() {
             onClick={() =>
               dropFor &&
               act('drop', async () => {
-                await api.post(`/bookings/${dropFor.id}/cancel`, { reason: 'Plans changed' });
-                setDropFor(null);
+                await api.post(`/bookings/${dropFor.id}/cancel`, { reason: 'Plans changed', agreed: dropFor.ifCancelled || 0 });
+                setDropId(null);
               }, 'Worker removed')
             }
           >
-            Remove
+            {dropFor?.ifCancelled ? `Remove and pay ${inr(dropFor.ifCancelled)}` : 'Remove'}
           </Button>
         </div>
       </Modal>
 
       <Modal open={cancelJobOpen} onClose={() => setCancelJobOpen(false)} title="Cancel this whole shift?">
         <p className="text-sm text-slate-600">
-          Everyone is told straight away and the locked wages come back to your wallet.{' '}
-          {job.startAt - now < meta.rules.employerCancel.noticeHours * 3600000 && filled > 0
-            ? `Because it starts in under ${meta.rules.employerCancel.noticeHours} hours, each confirmed worker gets ${inr(meta.rules.employerCancel.compensation)} compensation from you.`
-            : ''}
+          {cancelCost
+            ? `Everyone is told straight away. It starts in under ${meta.rules.employerCancel.noticeHours} hours, so you pay:`
+            : 'Everyone is told straight away. The wages and our fees set aside go back to your wallet.'}
         </p>
+        {cancelCost > 0 && (
+          <>
+            <dl className="mt-3 space-y-2 rounded-2xl bg-mist p-4 text-sm">
+              {(
+                [
+                  ['arrived', 'reached the venue'],
+                  ['on_the_way', 'on the way'],
+                  ['confirmed', 'not started yet'],
+                ] as const
+              ).map(([status, words]) => {
+                const them = team.filter((b) => b.status === status && b.ifCancelled);
+                if (!them.length) return null;
+                return (
+                  <div key={status} className="flex justify-between gap-4">
+                    <dt className="text-slate-700">
+                      {them.length === 1 ? `${them[0].worker?.name}, ${words}` : `${them.length} workers ${words}, ${inr(them[0].ifCancelled!)} each`}
+                    </dt>
+                    <dd className="num font-semibold">{inr(them.reduce((sum, b) => sum + b.ifCancelled!, 0))}</dd>
+                  </div>
+                );
+              })}
+              <div className="flex justify-between gap-4 border-t border-line pt-2 font-bold">
+                <dt>Paid to workers</dt>
+                <dd className="num">{inr(cancelCost)}</dd>
+              </div>
+            </dl>
+            <p className="mt-3 text-sm text-slate-600">It comes out of the wages set aside. The rest goes back to your wallet.</p>
+          </>
+        )}
         <div className="mt-5 grid grid-cols-2 gap-2">
           <Button variant="outline" onClick={() => setCancelJobOpen(false)}>
             Keep the shift
@@ -607,12 +644,12 @@ export default function ManageJob() {
             loading={busy === 'cancel'}
             onClick={() =>
               act('cancel', async () => {
-                await api.post(`/jobs/${job.id}/cancel`);
+                await api.post(`/jobs/${job.id}/cancel`, { agreed: cancelCost });
                 setCancelJobOpen(false);
               }, 'Shift cancelled')
             }
           >
-            Cancel shift
+            {cancelCost ? `Cancel and pay ${inr(cancelCost)}` : 'Cancel shift'}
           </Button>
         </div>
       </Modal>

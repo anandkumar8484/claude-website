@@ -19,7 +19,9 @@ export function useBook(onApplied?: (jobId: string, b: { id: string; status: Boo
   const book = async (job: Job, extra: { note?: string; friends?: number; friendCode?: string } = {}) => {
     setBusy(job.id);
     try {
-      const { booking } = await api.post<{ booking: { id: string; status: BookingStatus } }>(`/jobs/${job.id}/apply`, extra);
+      const { booking } = await api.post<{ booking: { id: string; status: BookingStatus; friends: number } }>(`/jobs/${job.id}/apply`, extra);
+      if ((extra.friends || 0) > booking.friends)
+        toast({ title: booking.friends ? `Only ${booking.friends} ${booking.friends > 1 ? 'friends' : 'friend'} can come` : 'No spots were left for your friends', body: 'Someone else took a spot while you were booking.', tone: 'red' });
       if (booking.status === 'confirmed') {
         nav(`/w/shifts/${booking.id}`);
       } else {

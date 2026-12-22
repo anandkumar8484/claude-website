@@ -7,7 +7,6 @@ import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { addMoney, askForMoney } from '../../lib/money';
 import { inr, pct } from '../../lib/format';
-import { crewText } from '../../lib/work';
 import { ActionBar, Button, Toggle } from '../../components/ui';
 import { BaseMap, VenuePin, ClickToPick, FitBounds } from '../../components/MapView';
 import { CATEGORY_ICON } from '../../lib/categories';
@@ -155,7 +154,8 @@ export default function PostJob() {
   };
 
   const menN = Math.max(1, Math.min(men, slots - 1));
-  const split = crew === 'men' ? { male: slots, female: 0 } : crew === 'women' ? { male: 0, female: slots } : crew === 'mix' && slots > 1 ? { male: menN, female: slots - menN } : null;
+  const who: Crew = crew === 'mix' && slots < 2 ? 'any' : crew; // one worker cannot be some of each
+  const split = who === 'men' ? { male: slots, female: 0 } : who === 'women' ? { male: 0, female: slots } : who === 'mix' ? { male: menN, female: slots - menN } : null;
   const canPair = slots >= meta.rules.friends.minSlots;
   const workMissing = !tasks.length && description.trim().length < 10;
   const payN = Number(pay) || sugg?.recommended || 0;
@@ -321,9 +321,41 @@ export default function PostJob() {
               </div>
             </div>
             <p className={clsx('mt-2 text-sm', problem ? 'font-semibold text-sindoor-600' : 'text-slate-600')}>{problem || `${hours.toFixed(1).replace('.0', '')} hour shift`}</p>
-            <div className="mt-4">
+            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-5">
               <Counter label="Workers needed" value={slots} set={setSlots} min={1} max={50} />
+              <div>
+                <div className="label" id="crew-label">
+                  Men or women?
+                </div>
+                <div className="flex flex-wrap gap-1.5 sm:min-h-[44px] sm:items-center" role="radiogroup" aria-labelledby="crew-label">
+                  {(
+                    [
+                      ['any', 'Anyone'],
+                      ['men', 'Men'],
+                      ['women', 'Women'],
+                      ['mix', 'Choose numbers'],
+                    ] as [Crew, string][]
+                  )
+                    .filter(([id]) => id !== 'mix' || slots > 1)
+                    .map(([id, name]) => (
+                      <button key={id} role="radio" aria-checked={who === id} onClick={() => setCrew(id)} className={clsx('chip px-2.5', who === id && 'chip-on')}>
+                        {name}
+                      </button>
+                    ))}
+                </div>
+              </div>
             </div>
+            {who === 'mix' && (
+              <div className="mt-5 flex flex-wrap gap-x-10 gap-y-4">
+                <Counter label="Men" value={menN} set={setMen} min={1} max={slots - 1} />
+                <Counter label="Women" value={slots - menN} set={(n) => setMen(slots - n)} min={1} max={slots - 1} />
+              </div>
+            )}
+            {split && (
+              <p className="mt-3 text-sm text-slate-600">
+                Use this only when the work needs it, like helping in a women's changing room. Indian law asks for equal chances and equal pay for the same work, so the pay stays the same for everyone.
+              </p>
+            )}
             {soon && <div className="mt-5">{urgentOption}</div>}
           </section>
 
@@ -378,7 +410,7 @@ export default function PostJob() {
                   <span className="truncate">{address || 'Add the address'}</span>
                 </p>
                 <p className="text-sm text-slate-600">
-                  {[title || TITLE_IDEAS[category]?.[0], split ? crewText(split)?.toLowerCase() : 'men and women', `${standby} standby`, canPair && friends && 'can bring friends'].filter(Boolean).join(', ')}
+                  {[title || TITLE_IDEAS[category]?.[0], `${standby} standby`, canPair && friends && 'can bring friends'].filter(Boolean).join(', ')}
                 </p>
               </div>
               <ChevronDown className={clsx('h-5 w-5 shrink-0 text-slate-500 transition', more && 'rotate-180')} aria-hidden />
@@ -386,44 +418,11 @@ export default function PostJob() {
 
             {more && (
               <div className="space-y-7 border-t border-line p-5 md:p-6">
-                <div>
-                  <div className="label" id="crew-label">
-                    Who should come?
-                  </div>
-                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="crew-label">
-                    {(
-                      [
-                        ['any', 'Anyone'],
-                        ['men', 'Men only'],
-                        ['women', 'Women only'],
-                        ['mix', 'Some men, some women'],
-                      ] as [Crew, string][]
-                    )
-                      .filter(([id]) => id !== 'mix' || slots > 1)
-                      .map(([id, name]) => (
-                        <button key={id} role="radio" aria-checked={crew === id} onClick={() => setCrew(id)} className={clsx('chip', crew === id && 'chip-on')}>
-                          {name}
-                        </button>
-                      ))}
-                  </div>
-                  {crew === 'mix' && slots > 1 && (
-                    <div className="mt-4 flex flex-wrap gap-x-8 gap-y-4">
-                      <Counter label="Men" value={menN} set={setMen} min={1} max={slots - 1} />
-                      <Counter label="Women" value={slots - menN} set={(n) => setMen(slots - n)} min={1} max={slots - 1} />
-                    </div>
-                  )}
-                  {split && (
-                    <p className="mt-3 text-sm text-slate-600">
-                      Use this only when the work needs it, like helping in a women's changing room. Indian law asks for equal chances and equal pay for the same work, so the pay stays the same for everyone.
-                    </p>
-                  )}
-                </div>
-
                 {canPair && (
                   <Option
                     icon={<Users className="h-5 w-5 text-neel-500" />}
                     title="Workers can bring friends"
-                    body={`A worker can share this shift with up to ${meta.rules.friends.max} friends, while spots are left. You see them as one group. Each books their own spot and is paid separately.`}
+                    body={`A worker can choose up to ${meta.rules.friends.max} friends before booking, while spots are left. You see them as one group. Each books their own spot and is paid separately.`}
                     checked={friends}
                     onChange={setFriends}
                   />

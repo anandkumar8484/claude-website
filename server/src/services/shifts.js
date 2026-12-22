@@ -13,11 +13,11 @@ import { HttpError, emitTo, emitJob, emitAdmin, notify, logEvent } from '../core
 import { haversineKm, etaMinutes, roadKm, pickTravelMode } from '../geo.js';
 import { feeFor, holdEscrow, needMoney, refundEscrow, releaseEscrow, shiftCost, shortBy, takeHeldFee, chargeToPlatform, payFromPlatform, transfer, walletOf } from './wallet.js';
 import { checkRewards } from './rewards.js';
-import { statsOf, isSuspended, isPriorityTier, isInvited, canBookInstantly, undoUntil, previewCancel, applyPenalty, rewardShift, addRating, matchScore } from './reliability.js';
+import { statsOf, isSuspended, isPriorityTier, isInvited, canBookInstantly, undoUntil, previewCancel, cancelPay, applyPenalty, rewardShift, addRating, matchScore } from './reliability.js';
 import { bookingView, jobView, jobCounts, overlapping, LIVE_STATES, CONFIRMED_STATES } from './views.js';
 import { systemMessage, postMessage } from './chat.js';
-import { startDispatch, stopDispatchForJob } from './dispatch.js';
-import { canInvite, dropInvite, findInvite, fits, genderOf, groupIdOf, holdsOn, makeInvite, matesOf, openSpots, roomFor, splitLeft, spotFor } from './spots.js';
+import { moveUpStandby, startDispatch, stopDispatchForJob } from './dispatch.js';
+import { findInvite, fits, genderOf, groupIdOf, holdsOn, makeInvite, matesOf, openSpots, roomFor, splitLeft, spotFor } from './spots.js';
 import { botEmployerReview, botEmployerOnArrived, botEmployerOnCheckIn, botWorkerOnConfirmed } from './bots.js';
 
 const fail = (s, m) => {
@@ -97,31 +97,8 @@ function noRoomReason(worker, job) {
 const nameOf = (b) => getUser(b.workerId)?.name;
 const namesOf = (list) => new Intl.ListFormat('en-IN').format(list.map(nameOf));
 
-// The worker shares one link with up to three friends. Each friend signs in and books for
-// themselves, so everyone on a shift has their own ID check and pay.
-export function inviteFriends(b, want = 1) {
-  const job = getJob(b.jobId);
-  const mates = matesOf(b);
-  if (want < 1 && !mates.length) return comeAlone(b);
-  if (want < mates.length) fail(409, `${namesOf(mates)} already booked to come with you. Only they can cancel their own spot.`);
-  if (want > mates.length && !canInvite(b, job)) fail(409, b.friendOf && mates.length ? `You are coming with ${namesOf(mates)}. Only the person who shared the shift can add friends.` : `There is no spot left for ${mates.length ? 'another' : 'a'} friend on this shift.`);
-  makeInvite(b, job, want);
-  emitBooking(b);
-  emitJobUpdate(job);
-  save();
-  return b;
-}
-
-function comeAlone(b) {
-  const mates = matesOf(b);
-  if (mates.length) fail(409, `${namesOf(mates)} already booked to come with you. Only they can cancel their own spot.`);
-  dropInvite(b);
-  emitBooking(b);
-  emitJobUpdate(getJob(b.jobId));
-  save();
-  return b;
-}
-
+// A worker who brings friends says how many while booking, and then sends them one link.
+// Each friend signs in and books for themselves, so everyone has their own ID check and pay.
 function tellGroup(b, reason) {
   for (const m of matesOf(b)) {
     notify(m.workerId, { type: 'booking', title: `${nameOf(b)} is not coming with you`, body: `${reason} Your own spot has not changed.`, link: `/w/shifts/${m.id}` });
@@ -170,7 +147,6 @@ export function applyToJob(worker, job, note = '', { friends = 0, friendCode = '
   if (invite) {
     // joining the group frees one spot that was kept for it, so the friend can take it now
     b.friendOf = invite.id;
-    invite.friend.want = Math.max(invite.friend.want ?? 1, matesOf(invite).length);
   }
   const mates = invite ? matesOf(b) : [];
   const employer = getUser(job.employerId);
@@ -201,7 +177,7 @@ export function applyToJob(worker, job, note = '', { friends = 0, friendCode = '
     notify(m.workerId, { type: 'booking', title: instant ? `${worker.name} is coming with you` : `${worker.name} asked to come with you`, body: instant ? `They booked their own spot for ${job.title}.` : 'The business has to say yes to them first.', link: `/w/shifts/${m.id}` });
     emitBooking(m);
   }
-  if (!invite && friends > 0 && canInvite(b, job)) makeInvite(b, job, friends);
+  if (!invite) makeInvite(b, job, friends);
   emitBooking(b);
   emitJobUpdate(job);
   logEvent('applied', `${worker.name} applied to ${job.title} (${job.city})${instant ? ' and was booked in one tap' : ''}`, { jobId: job.id });
@@ -308,6 +284,7 @@ export function cancelByWorker(b, reason = 'other', note = '') {
     notify(employer.id, { type: 'applicant', title: `${worker.name} undid their booking`, body: `The spot is open again for ${job.title}. Your ₹${job.pay} is back in your wallet.`, link: `/e/jobs/${job.id}` });
     systemMessage(b, `${worker.name} undid this booking a few minutes after making it.`);
     tellGroup(b, 'They undid their booking.');
+    moveUpStandby(job);
     emitBooking(b);
     emitJobUpdate(job);
     save();
@@ -340,7 +317,7 @@ export function cancelByWorker(b, reason = 'other', note = '') {
     title: `${worker.name} cancelled: ${job.title}`,
     body: soon
       ? `Reason: ${b.cancelReason}. We are already searching for a replacement nearby. No urgent fee for you.`
-      : `Reason: ${b.cancelReason}. Your shift is open again and workers on the waitlist have been alerted.`,
+      : `Reason: ${b.cancelReason}. The spot is open again. A standby worker moves up first, and other workers near you can book it.`,
     link: `/e/jobs/${job.id}`,
   });
   systemMessage(b, `${worker.name} cancelled this shift. Reason: ${b.cancelReason}.`);
@@ -351,6 +328,7 @@ export function cancelByWorker(b, reason = 'other', note = '') {
 
   let dispatch = null;
   if (soon) dispatch = startDispatch(job, { reason: 'worker_cancelled', needed: 1, fundedBonus: p.fine, waiveFee: true });
+  else moveUpStandby(job);
   save();
   return { penalty, dispatchId: dispatch?.id || null };
 }
@@ -387,18 +365,24 @@ export function markNoShow(b, { by = 'system' } = {}) {
   return { dispatchId: dispatch?.id || null };
 }
 
-export function cancelByEmployer(b, reason = 'Plans changed', { wholeShift = false } = {}) {
+// The business agreed to a sum on its screen. If the workers have come closer since, it is asked again.
+function stillAgreed(agreed, now) {
+  if (Number.isFinite(agreed) && now > agreed) fail(409, `The workers have come closer since you opened this, so cancelling now costs ₹${now}. Please check and confirm again.`);
+}
+
+export function cancelByEmployer(b, reason = 'Plans changed', { wholeShift = false, agreed } = {}) {
   const job = getJob(b.jobId);
   const worker = getUser(b.workerId);
   const employer = getUser(b.employerId);
   if (['applied', 'standby'].includes(b.status)) return rejectBooking(b);
   if (!['confirmed', 'on_the_way', 'arrived'].includes(b.status)) fail(409, 'This booking can no longer be cancelled.');
-  giveBack(b, job, employer);
-  const hoursBefore = (job.startAt - Date.now()) / 3600000;
-  let compensation = 0;
-  if (hoursBefore < RULES.employerCancel.noticeHours) {
-    compensation = RULES.employerCancel.compensation;
-    transfer(employer, worker, 'compensation', compensation, { jobId: job.id, note: 'Late cancellation by employer' });
+  const compensation = cancelPay(b, job);
+  stillAgreed(agreed, compensation);
+  const stage = b.status === 'arrived' ? 'at the venue' : b.status === 'on_the_way' ? 'on the way' : '';
+  giveBack(b, job, employer); // first, so what they are paid comes out of their own wage
+  if (compensation) {
+    transfer(employer, worker, 'compensation', compensation, { jobId: job.id, note: `Cancelled by the business${stage ? ` with ${worker.name} ${stage}` : ' at short notice'}` });
+    b.cancelPaid = compensation;
   }
   b.status = 'cancelled';
   b.cancelledBy = 'employer';
@@ -409,11 +393,13 @@ export function cancelByEmployer(b, reason = 'Plans changed', { wholeShift = fal
   notify(worker.id, {
     type: 'cancel',
     priority: 'high',
-    title: `Shift cancelled by employer: ${job.title}`,
-    body: compensation ? `You received ₹${compensation} compensation for the short notice.` : 'No penalty for you. Find another shift nearby.',
-    link: '/w',
+    title: `The business cancelled: ${job.title}`,
+    body: compensation
+      ? `${stage === 'at the venue' ? 'You had reached the venue' : stage ? 'You were on the way' : 'It was short notice'}, so ₹${compensation} is in your wallet. Your record is not affected.`
+      : 'Your record is not affected. Find another shift nearby.',
+    link: `/w/shifts/${b.id}`,
   });
-  systemMessage(b, `The employer cancelled this booking.${compensation ? ` ₹${compensation} compensation was paid to ${worker.name}.` : ''}`);
+  systemMessage(b, `The business cancelled this booking.${compensation ? ` ${worker.name} was paid ₹${compensation}${stage ? ` for being ${stage}` : ' for the short notice'}.` : ''}`);
   if (!wholeShift) tellGroup(b, 'The business removed them.');
   emitBooking(b);
   emitJobUpdate(job);
@@ -421,9 +407,10 @@ export function cancelByEmployer(b, reason = 'Plans changed', { wholeShift = fal
   return { compensation };
 }
 
-export function cancelJob(job) {
+export function cancelJob(job, { agreed } = {}) {
   // people already at work must be paid, so the shift is finished, not cancelled
   if (bookingsForJob(job.id).some((b) => b.status === 'checked_in')) fail(409, 'Someone is already working on this shift. Finish it and pay them instead.');
+  stillAgreed(agreed, bookingsForJob(job.id).reduce((sum, b) => sum + cancelPay(b, job), 0));
   for (const b of bookingsForJob(job.id)) {
     if (['confirmed', 'on_the_way', 'arrived'].includes(b.status)) cancelByEmployer(b, 'Shift cancelled', { wholeShift: true });
     else if (['applied', 'standby'].includes(b.status)) rejectBooking(b);

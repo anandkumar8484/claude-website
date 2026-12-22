@@ -9,9 +9,9 @@ import { fetchRoute, haversineKm, useNow, fmtKm } from '../../lib/geo';
 import { inr, whenLabel, STATUS_LABEL, STATUS_TONE, clock, relTime, timeFmt } from '../../lib/format';
 import { crewText } from '../../lib/work';
 import { bookLabel, useBook } from '../../lib/book';
-import { ActionBar, Badge, Button, PageLoader, RatingInline, Segmented, Stars, Avatar } from '../../components/ui';
+import { ActionBar, Badge, Button, PageLoader, RatingInline, Stars, Avatar } from '../../components/ui';
 import { GenderPick } from '../../components/GenderPick';
-import { InviteFriend, friendOptions } from '../../components/InviteFriend';
+import { BringFriends, InviteFriend } from '../../components/InviteFriend';
 import { BaseMap, VenuePin, PersonPin, RouteLine, FitBounds } from '../../components/MapView';
 import { TravelPlanner } from '../../components/TravelPlanner';
 import { CategoryIcon } from '../../lib/categories';
@@ -41,7 +41,7 @@ export default function JobDetail() {
       const r = await api.get<{ job: Job; employer: PublicUser }>(`/jobs/${id}${friendCode ? `?friend=${encodeURIComponent(friendCode)}` : ''}`);
       setJob(r.job);
       setEmployer(r.employer);
-      // someone still waiting for a yes can already ask a friend along from here
+      // someone still waiting for a yes can already send the link to the friends they chose
       const mb = r.job.myBooking;
       setMine(mb && mb.status === 'applied' ? (await api.get<{ booking: Booking }>(`/bookings/${mb.id}`)).booking : null);
     } catch (e) {
@@ -105,6 +105,7 @@ export default function JobDetail() {
   let cta: React.ReactNode;
   // the same main action, repeated in the bar at the bottom of a phone screen
   let bar: React.ReactNode = null;
+  let ask: React.ReactNode = null; // friends, asked right above that button
   if (mb && ['confirmed', 'on_the_way', 'arrived', 'checked_in', 'completed'].includes(mb.status)) {
     cta = (
       <Link to={`/w/shifts/${mb.id}`} className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-neel-600 px-5 font-bold text-white hover:bg-neel-700">
@@ -156,23 +157,14 @@ export default function JobDetail() {
       </Button>
     );
     bar = main;
+    if (room > 0) ask = <BringFriends max={room} value={friends} onChange={setBring} compact />;
     cta = (
       <div className="space-y-2">
         {!job.bookable && (
           <textarea className="field min-h-[72px] resize-none text-sm" placeholder="Add a note for the business (optional): experience, when you can reach" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
         )}
+        {room > 0 && <BringFriends max={room} value={friends} onChange={setBring} />}
         {main}
-        {room > 0 && (
-          <details className="rounded-xl bg-mist px-3 py-2">
-            <summary className="cursor-pointer text-sm font-semibold text-slate-700">Want to bring friends?</summary>
-            <div className="mt-2 space-y-2 pb-1">
-              <Segmented value={String(friends)} onChange={(v) => setBring(Number(v))} options={friendOptions(room)} />
-              <p className="text-xs text-slate-600">
-                {friends ? `Book your spot, then send this shift to your ${friends > 1 ? `${friends} friends. Each books` : 'friend. They book'} their own spot and get${friends > 1 ? 's' : ''} their own pay.` : 'You are booking only for yourself.'}
-              </p>
-            </div>
-          </details>
-        )}
         <p className="text-center text-xs text-slate-500">
           {job.bookable
             ? `No approval needed. Wrong tap? Undo it free for ${meta.rules.undoMinutes} minutes.`
@@ -205,7 +197,7 @@ export default function JobDetail() {
               </>
             ) : (
               <>
-                <span className="font-bold">{invite.name} already has {meta.rules.friends.max} friends coming.</span> You can still book this shift on your own.
+                <span className="font-bold">Everyone {invite.name} chose to bring has already booked.</span> {job.slotsLeft > 0 ? 'You can still book this shift on your own.' : 'No spots are left on this shift now.'}
               </>
             )}
           </span>
@@ -406,12 +398,28 @@ export default function JobDetail() {
                   </span>
                 </li>
               </ul>
+              <h2 className="mt-5 font-bold">If the business cancels late</h2>
+              <p className="mt-1 text-sm text-slate-600">In the last {meta.rules.employerCancel.noticeHours} hours before the start, it pays you:</p>
+              <ul className="mt-2 space-y-2 text-sm">
+                {(
+                  [
+                    ['Before you set off', 0],
+                    ['Once you are on the way', meta.rules.employerCancel.onTheWay],
+                    ['Once you reach the venue', meta.rules.employerCancel.arrived],
+                  ] as [string, number][]
+                ).map(([when, share]) => (
+                  <li key={when} className="flex justify-between gap-3">
+                    <span className="text-slate-600">{when}</span>
+                    <span className="num shrink-0 font-semibold">{inr(Math.max(meta.rules.employerCancel.compensation, Math.round(job.pay * share)))}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </aside>
       </div>
       {bar && (
-        <ActionBar>
+        <ActionBar top={ask}>
           <div className="shrink-0">
             <div className="text-xs text-slate-500">You earn</div>
             <div className="num font-display text-2xl font-extrabold leading-tight">{inr(job.pay + (mb?.bonus || 0))}</div>

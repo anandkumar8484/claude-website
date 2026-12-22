@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth, homeFor } from '../store/auth';
-import { inr } from '../lib/format';
+import { inr, pct } from '../lib/format';
 import { Logo, Badge } from '../components/ui';
 import { JobTicket } from '../components/JobTicket';
 import { CATEGORY_ICON } from '../lib/categories';
@@ -380,7 +380,7 @@ export default function Landing() {
               </table>
               {meta && (
                 <p className="border-t border-line px-5 py-3 text-sm text-slate-600">
-                  {meta.rules.strikesToSuspend} strikes in {meta.rules.strikeWindowDays} days pause the account for {meta.rules.suspensionDays} days. One genuine emergency a month is forgiven. Businesses that cancel within {meta.rules.employerCancel.noticeHours} hours pay the worker {inr(meta.rules.employerCancel.compensation)}.
+                  {meta.rules.strikesToSuspend} strikes in {meta.rules.strikeWindowDays} days pause the account for {meta.rules.suspensionDays} days. One genuine emergency a month is forgiven. Businesses that cancel within {meta.rules.employerCancel.noticeHours} hours pay the worker {inr(meta.rules.employerCancel.compensation)} or more: {pct(meta.rules.employerCancel.onTheWay)} of the wage if they are on the way, {pct(meta.rules.employerCancel.arrived)} if they have arrived.
                 </p>
               )}
             </div>

@@ -58,18 +58,15 @@ export const getDispatch = (id) => db.dispatches.find((d) => d.id === id);
 export const activeDispatchFor = (jobId) => db.dispatches.find((d) => d.jobId === jobId && d.status === 'searching');
 export const latestDispatchFor = (jobId) => [...db.dispatches].reverse().find((d) => d.jobId === jobId);
 
-export function startDispatch(job, { reason = 'urgent', needed = 1, fundedBonus = 0, waiveFee = false, resumed = false, force = [], exclusive = false } = {}) {
-  const employer = getUser(job.employerId);
-  needed = Math.min(needed, openSpots(job));
-  if (needed <= 0) return null;
-
-  // 1. standby workers first: zero wait
+/** Standby workers take open spots first, with no wait. Returns how many moved up. */
+export function moveUpStandby(job, needed = 1) {
+  let moved = 0;
   for (const b of bookingsForJob(job.id).filter((x) => x.status === 'standby')) {
-    if (needed <= 0) break;
+    if (moved >= Math.min(needed, openSpots(job) + moved)) break;
     try {
       confirmBooking(b, job, { source: 'standby' });
-      needed -= 1;
-      notify(employer.id, {
+      moved += 1;
+      notify(job.employerId, {
         type: 'dispatch',
         priority: 'high',
         title: `Standby worker moved up: ${getUser(b.workerId)?.name}`,
@@ -77,9 +74,19 @@ export function startDispatch(job, { reason = 'urgent', needed = 1, fundedBonus 
         link: `/e/jobs/${job.id}`,
       });
     } catch {
-      /* standby worker became unavailable */
+      /* not free any more, or not enough money in the wallet: the spot stays open */
     }
   }
+  return moved;
+}
+
+export function startDispatch(job, { reason = 'urgent', needed = 1, fundedBonus = 0, waiveFee = false, resumed = false, force = [], exclusive = false } = {}) {
+  const employer = getUser(job.employerId);
+  needed = Math.min(needed, openSpots(job));
+  if (needed <= 0) return null;
+
+  // 1. standby workers first
+  needed -= moveUpStandby(job, needed);
   if (needed <= 0) {
     logEvent('dispatch_standby', `Standby worker promoted for ${job.title}`, { jobId: job.id });
     return null;

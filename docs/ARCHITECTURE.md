@@ -28,7 +28,8 @@ applied ──► confirmed ──► on_the_way ──► arrived ──► che
 
 - **Confirm** holds the wage and the service fee in the business's escrow, and is refused if the wallet is short, so the wallet never goes below zero. **Complete** releases the wage to the worker and takes the fee from what was held.
 - **Arrived** is only accepted within 400 m of the venue. **Check-in** needs the business's 4-digit code, so a shift cannot start without both people agreeing.
-- **Cancel** or **no-show** within 48 hours of the start triggers `startDispatch`.
+- A **business that cancels** in the last 6 hours pays the worker from the wage held: ₹100, 25% of the wage once they are on the way, 50% once they have arrived. The amount shown to the business is sent back with the request, and the server asks again if it has gone up.
+- **Cancel** or **no-show** within 48 hours of the start triggers `startDispatch`. A cancellation before that, or an undone booking, only calls `moveUpStandby`; if nobody is on standby the spot is open again.
 
 ### Urgent dispatch
 

@@ -43,7 +43,6 @@ function Box() {
   useEffect(() => setError(null), [amount, method, via, upiId]);
 
   const n = Number(amount) || 0;
-  const m = METHODS.find((x) => x.id === method)!;
   const byId = method === 'upi' && via.upi === 'UPI ID';
   const name = byId ? upiId : via[method];
   const problem =
@@ -122,9 +121,21 @@ function Box() {
     );
 
   return (
-    <Modal open onClose={close} title={short ? 'Add money to continue' : 'Add money'}>
+    <Modal
+      open
+      onClose={close}
+      title={short ? 'Add money to continue' : 'Add money'}
+      footer={
+        <>
+          {(error || problem) && <p className="mb-2 text-sm font-medium text-sindoor-600">{error || problem}</p>}
+          <Button size="lg" className="w-full" onClick={() => setStep('pay')} disabled={!!problem}>
+            Pay {inr(n)}
+          </Button>
+        </>
+      }
+    >
       {text && (
-        <div className="mb-5 flex items-start gap-3 rounded-2xl bg-haldi-50 p-4" role="alert">
+        <div className="mb-4 flex items-start gap-3 rounded-2xl bg-haldi-50 px-4 py-3" role="alert">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-haldi-600" aria-hidden />
           <p className="text-sm">{text}</p>
         </div>
@@ -144,41 +155,37 @@ function Box() {
         ))}
       </div>
 
-      <div className="label mt-5">How do you want to pay?</div>
+      <div className="label mt-4">How do you want to pay?</div>
       <div className="space-y-2" role="radiogroup" aria-label="How do you want to pay?">
         {METHODS.map((x) => {
           const on = x.id === method;
           return (
             <div key={x.id} className={clsx('rounded-2xl border', on ? 'border-neel-500 bg-neel-50/50' : 'border-line')}>
-              <button role="radio" aria-checked={on} onClick={() => setMethod(x.id)} className="flex w-full items-center gap-3 p-3.5 text-left">
+              <button role="radio" aria-checked={on} onClick={() => setMethod(x.id)} className="flex w-full items-center gap-3 px-3.5 py-2 text-left">
                 <x.icon className="h-5 w-5 shrink-0 text-neel-500" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block font-bold">{x.title}</span>
-                  <span className="block text-sm text-slate-600">{x.body}</span>
+                  {!on && <span className="block text-sm text-slate-600">{x.body}</span>}
                 </span>
                 <span className={clsx('h-5 w-5 shrink-0 rounded-full border-2', on ? 'border-[6px] border-neel-600' : 'border-slate-300')} aria-hidden />
               </button>
               {on && (
-                <div className="px-3.5 pb-3.5">
-                  <div className="flex flex-wrap gap-2">
+                <div className="px-3.5 pb-3">
+                  <div className="flex flex-wrap gap-1.5">
                     {x.options.map((o) => (
-                      <button key={o} onClick={() => setVia({ ...via, [x.id]: o })} aria-pressed={via[x.id] === o} className={clsx('chip', via[x.id] === o ? 'chip-on' : 'bg-white')}>
+                      <button key={o} onClick={() => setVia({ ...via, [x.id]: o })} aria-pressed={via[x.id] === o} className={clsx('chip px-2.5', via[x.id] === o && 'chip-on')}>
                         {o}
                       </button>
                     ))}
                   </div>
                   {byId && <input className="field mt-3" aria-label="Your UPI ID" placeholder="name@bank" autoCapitalize="none" value={upiId} onChange={(e) => setUpiId(e.target.value.trim())} />}
+                  {x.id === 'card' && <p className="mt-2 text-xs text-slate-600">ShiftSathi never sees or saves your card number.</p>}
                 </div>
               )}
             </div>
           );
         })}
       </div>
-      {(error || problem) && <p className="mt-3 text-sm font-medium text-sindoor-600">{error || problem}</p>}
-      <Button size="lg" className="mt-5 w-full" onClick={() => setStep('pay')} disabled={!!problem}>
-        Pay {inr(n)}
-      </Button>
-      {m.id === 'card' && <p className="mt-2 text-center text-xs text-slate-500">ShiftSathi never sees or saves your card number.</p>}
     </Modal>
   );
 }

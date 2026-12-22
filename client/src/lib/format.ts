@@ -101,7 +101,7 @@ export const TXN_LABEL: Record<string, string> = {
   earning: 'Shift earnings',
   bonus: 'Urgent fill bonus',
   reward: 'Reward bonus',
-  compensation: 'Late-cancellation compensation',
+  compensation: 'Paid for a late cancellation',
   withdrawal: 'Sent to UPI',
   penalty: 'Cancellation fine',
   payout_fee: 'Instant payout fee',

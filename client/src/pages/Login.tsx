@@ -43,7 +43,8 @@ export default function Login() {
       if (r.existingRole && r.existingRole !== role) setRole(r.existingRole);
       setStep('otp');
       setOtp(['', '', '', '']);
-      setTimeout(() => boxes.current[0]?.focus(), 50);
+      // unless they are already typing: moving the cursor back would lose a digit
+      setTimeout(() => !boxes.current.some((b) => b && b === document.activeElement) && boxes.current[0]?.focus(), 50);
     } catch (e) {
       setError(errMsg(e));
     } finally {

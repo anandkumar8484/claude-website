@@ -220,6 +220,10 @@ export interface Booking {
   cancelledAt?: number;
   cancelledBy?: 'worker' | 'employer';
   cancelReason?: string;
+  /** What the business paid the worker for cancelling late */
+  cancelPaid?: number;
+  /** For the business: what this worker is paid if it cancels now */
+  ifCancelled?: number;
   eta?: number;
   distanceLeftKm?: number;
   lastLocation?: LatLng & { at: number };
@@ -360,7 +364,7 @@ export interface Meta {
     noShowGraceMinutes: number;
     boostFee: number;
     instantPayoutFee: number;
-    employerCancel: { noticeHours: number; compensation: number };
+    employerCancel: { noticeHours: number; compensation: number; onTheWay: number; arrived: number };
     dispatch: { rings: number[]; ringSeconds: number; offerSeconds: number; batch: number; surge: number[] };
     earlyAccessMinutes: number;
     minAge: number;

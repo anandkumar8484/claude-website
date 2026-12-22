@@ -113,7 +113,7 @@ const PLAYBOOK = [
   ['OTP at pickup', 'Uber, Rapido', 'Workers enter the venue’s 4-digit code to start the shift. Arrival is marked by itself within 400 m.'],
   ['Live tracking and ETA', 'All four', 'Live location from “I’m leaving now” to arrival, road route and ETA for the employer, and a warning if someone looks late.'],
   ['Two-way ratings', 'All four', 'Businesses rate workers and workers rate businesses. Ratings feed ranking.'],
-  ['Cancellation fees', 'Uber, Rapido, Ola', 'A clear fine ladder for late worker cancellations, and ₹100 compensation when a business cancels late.'],
+  ['Cancellation fees', 'Uber, Rapido, Ola', 'A clear fine ladder for late worker cancellations, and pay for the worker when a business cancels late: ₹100, 25% of the wage if they are on the way, 50% if they have arrived.'],
   ['Partner tiers and incentives', 'Uber Pro, delivery partner incentives', 'Bronze to Platinum. Gold and Platinum get early access and priority dispatch. One-tap booking is open to every worker with a checked ID and a good record.'],
   ['Subscriptions', 'Zomato Gold, Swiggy One, Rapido captain passes', 'Starter, Pro and Business plans for employers lower the service fee.'],
   ['Platform fee per transaction', 'Zomato, Swiggy', 'A 5% to 12% service fee on wages, paid by the business. Workers pay nothing.'],

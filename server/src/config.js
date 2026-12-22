@@ -135,7 +135,8 @@ export const RULES = {
   strikeWindowDays: 30,
   suspensionDays: 7,
   emergencyWaiverDays: 30, // one fine waiver per month for genuine emergencies
-  employerCancel: { noticeHours: 6, compensation: 100 },
+  // A business that cancels late pays the worker: a fixed sum, or a share of the wage once they have set off
+  employerCancel: { noticeHours: 6, compensation: 100, onTheWay: 0.25, arrived: 0.5 },
   sorryCredit: { standard: 100, guarantee: 250 },
   dispatch: {
     rings: [3, 5, 7, 10], // km - search radius expands like ride-hailing dispatch, kept close so the worker can still reach in time

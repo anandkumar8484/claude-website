@@ -76,10 +76,11 @@ export default function MyShifts() {
                       {b.job.employer?.name}, {dayLabel(b.job.startAt)} {timeFmt(b.job.startAt)}
                       {tab === 'upcoming' && <span className="text-neel-600"> ({untilLabel(b.job.startAt)})</span>}
                     </div>
-                    {b.status === 'cancelled' && b.cancelReason && <div className="text-xs text-slate-500">Cancelled by {b.cancelledBy}: {b.cancelReason}</div>}
+                    {b.status === 'cancelled' && b.cancelReason && <div className="text-xs text-slate-500">Cancelled by {b.cancelledBy === 'employer' ? 'the business' : 'you'}: {b.cancelReason}</div>}
                   </div>
                   <div className="text-right">
-                    <div className="num font-display text-lg font-bold">{inr(b.paid ?? b.job.pay + (b.bonus || 0))}</div>
+                    <div className="num font-display text-lg font-bold">{inr(b.paid ?? b.cancelPaid ?? b.job.pay + (b.bonus || 0))}</div>
+                    {!!b.cancelPaid && <div className="text-xs font-semibold text-mehendi-600">In your wallet</div>}
                     {b.status === 'completed' && !b.ratedByWorker && <div className="text-xs font-semibold text-haldi-600">Rate employer</div>}
                   </div>
                   <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />

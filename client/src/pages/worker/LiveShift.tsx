@@ -433,10 +433,10 @@ export default function LiveShift() {
               </div>
               {/* a row of its own on a phone, so neither the title nor the pay is squeezed */}
               <div className="flex shrink-0 flex-row-reverse items-center justify-between gap-3 whitespace-nowrap rounded-xl bg-haldi-50 px-4 py-2 sm:block sm:bg-transparent sm:p-0 sm:text-right">
-                <div className="num font-display text-2xl font-extrabold">{inr(total)}</div>
+                <div className="num font-display text-2xl font-extrabold">{inr(b.cancelPaid ?? total)}</div>
                 <div className="flex items-center gap-1.5 text-sm text-slate-700 sm:justify-end sm:text-xs sm:text-slate-500">
                   {!ended && b.status !== 'completed' && <Lock className="h-3.5 w-3.5" aria-hidden />}
-                  {b.status === 'completed' ? 'Paid' : ended ? 'Not paid' : 'Locked for you'}
+                  {b.cancelPaid ? 'In your wallet' : b.status === 'completed' ? 'Paid' : ended ? 'Not paid' : 'Locked for you'}
                 </div>
               </div>
             </div>
@@ -455,10 +455,30 @@ export default function LiveShift() {
             )}
           </section>
 
+          {b.status === 'cancelled' && b.cancelledBy === 'employer' && (
+            <section className="rounded-3xl border border-line bg-white p-5" role="status">
+              <h2 className="font-bold">The business cancelled this shift</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                {b.cancelPaid ? `${b.arrivedAt ? 'You had reached the venue' : b.startedAt ? 'You were on the way' : 'It was short notice'}, so they paid you ${inr(b.cancelPaid)}. ` : ''}Your record is not affected.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Link to="/w" className="inline-flex h-10 items-center rounded-xl bg-neel-600 px-4 text-sm font-semibold text-white hover:bg-neel-700">
+                  Find another shift
+                </Link>
+                {!!b.cancelPaid && (
+                  <Link to="/w/wallet" className="inline-flex h-10 items-center rounded-xl border border-line px-4 text-sm font-semibold hover:bg-mist">
+                    Open my wallet
+                  </Link>
+                )}
+              </div>
+            </section>
+          )}
+
           {undoLeft > 0 && (
             <section className="flex items-center justify-between gap-3 rounded-2xl bg-mehendi-50 px-4 py-3">
               <p className="text-sm">
                 <span className="font-bold text-mehendi-600">Booked. The shift is yours.</span> Wrong tap? Undo it free for <span className="num font-semibold">{clock(undoLeft / 1000)}</span>.
+                {job.friends && !b.invite && !b.group && job.slotsLeft > 0 && ' Bringing friends? Undo, then choose them before you book.'}
               </p>
               <Button size="sm" variant="outline" onClick={undo} loading={busy === 'undo'}>
                 <Undo2 className="h-4 w-4" />
@@ -598,13 +618,20 @@ export default function LiveShift() {
             </section>
           )}
 
-          {ended && (
+          {ended && !(b.status === 'cancelled' && b.cancelledBy === 'employer') && (
             <section className="rounded-3xl border border-line bg-white p-5">
               <h2 className="font-bold">{b.status === 'no_show' ? 'Marked as a no-show' : b.status === 'withdrawn' ? 'You are no longer on this shift' : 'This shift was cancelled'}</h2>
               <p className="mt-1 text-sm text-slate-600">{b.status === 'withdrawn' ? 'No fine, and nothing on your record.' : `${b.cancelReason ? `Reason: ${b.cancelReason}. ` : ''}Check your profile for any penalty applied.`}</p>
-              <Link to="/w" className="mt-3 inline-flex font-semibold text-neel-600 hover:underline">
-                Find another shift
-              </Link>
+              <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 font-semibold text-neel-600">
+                {b.status === 'withdrawn' && job.startAt > now && (
+                  <Link to={`/w/jobs/${job.id}`} className="hover:underline">
+                    See this shift again
+                  </Link>
+                )}
+                <Link to="/w" className="hover:underline">
+                  Find another shift
+                </Link>
+              </div>
             </section>
           )}
 

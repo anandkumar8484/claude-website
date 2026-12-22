@@ -12,6 +12,7 @@ import { chargeToPlatform, needMoney, shiftCost } from '../services/wallet.js';
 import { alertWorkersForJob } from '../services/alerts.js';
 import { botsApplyToJob } from '../services/bots.js';
 import { fits, genderOf, holdsOn, openSpots } from '../services/spots.js';
+import { cancelPay } from '../services/reliability.js';
 
 const r = Router();
 const fail = (s, m) => {
@@ -135,7 +136,7 @@ r.get(
 function ownerBooking(b) {
   const w = getUser(b.workerId);
   const { route, friend, friendOf, ...rest } = b;
-  return { ...rest, group: groupView(b), gender: genderOf(w), hasRoute: !!route, route: route ? { points: route.points, distanceKm: route.distanceKm, durationMin: route.durationMin } : null, worker: publicUser(w, { withReviews: true }) };
+  return { ...rest, ifCancelled: cancelPay(b, getJob(b.jobId)), group: groupView(b), gender: genderOf(w), hasRoute: !!route, route: route ? { points: route.points, distanceKm: route.distanceKm, durationMin: route.durationMin } : null, worker: publicUser(w, { withReviews: true }) };
 }
 
 r.get(
@@ -288,7 +289,7 @@ r.post(
   ah((req, res) => {
     const job = ownJob(req);
     if (['completed', 'cancelled', 'expired'].includes(job.status)) fail(409, 'This shift is already closed, so there is nothing to cancel.');
-    cancelJob(job);
+    cancelJob(job, { agreed: req.body?.agreed });
     res.json({ job: jobView(job, req.user) });
   }),
 );
@@ -344,7 +345,7 @@ r.post(
     const job = getJob(req.params.id);
     if (!job) fail(404, 'Shift not found.');
     const b = applyToJob(req.user, job, req.body?.note, { friends: Math.round(num(req.body?.friends, 0)), friendCode: String(req.body?.friendCode || '') });
-    res.json({ booking: { id: b.id, status: b.status }, job: jobView(job, req.user) });
+    res.json({ booking: { id: b.id, status: b.status, friends: b.friend?.want || 0 }, job: jobView(job, req.user) });
   }),
 );
 
