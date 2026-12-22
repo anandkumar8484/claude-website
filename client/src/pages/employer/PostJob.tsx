@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
-import { ChevronDown, Lightbulb, MapPin, Repeat, Rocket, Siren, Zap } from 'lucide-react';
+import { ChevronDown, Lightbulb, MapPin, Repeat, Rocket, Siren, Users, Zap } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { inr, pct } from '../../lib/format';
+import { crewText } from '../../lib/work';
 import { ActionBar, Button, Toggle } from '../../components/ui';
 import { BaseMap, VenuePin, ClickToPick, FitBounds } from '../../components/MapView';
 import { CATEGORY_ICON } from '../../lib/categories';
@@ -30,6 +31,7 @@ const TITLE_IDEAS: Record<string, string[]> = {
 const REQ_PRESETS = ['18+ years', 'Basic Hindi or English', 'Can stand for long hours', 'Prior experience preferred', 'Own two-wheeler', 'Valid driving licence', 'Neat appearance'];
 const PERK_PRESETS = ['Meal provided', '₹50 travel allowance', 'Drop home after midnight', 'Uniform given', 'Tips allowed', 'Repeat work for good performers'];
 const URGENT_WINDOW_MIN = 180;
+type Crew = 'any' | 'men' | 'women' | 'mix';
 
 const two = (n: number) => String(n).padStart(2, '0');
 function localDate(ms: number) {
@@ -70,7 +72,13 @@ export default function PostJob() {
   const dressFor = (id: string) => meta.categories.find((c) => c.id === id)?.dressCode || '';
   const [category, setCategory] = useState(firstCategory);
   const [title, setTitle] = useState('');
+  const [tasks, setTasks] = useState<string[]>([]);
+  const [askWork, setAskWork] = useState(false);
+  const workRef = useRef<HTMLDivElement>(null);
   const [description, setDescription] = useState('');
+  const [crew, setCrew] = useState<Crew>('any');
+  const [men, setMen] = useState(2);
+  const [friends, setFriends] = useState(true);
   const [date, setDate] = useState(localDate(Date.now() + 86400000));
   const [start, setStart] = useState('18:00');
   const [end, setEnd] = useState('23:30');
@@ -109,7 +117,11 @@ export default function PostJob() {
         const at = nextSameDay(job.startAt);
         setCategory(job.category);
         setTitle(job.title);
+        setTasks(job.tasks);
         setDescription(job.description);
+        setCrew(!job.split ? 'any' : !job.split.female ? 'men' : !job.split.male ? 'women' : 'mix');
+        if (job.split) setMen(job.split.male);
+        setFriends(job.friends || job.slots < meta.rules.friends.minSlots);
         setDate(localDate(at));
         setStart(localTime(job.startAt));
         setEnd(localTime(job.endAt));
@@ -125,7 +137,7 @@ export default function PostJob() {
         setAgain({ id: job.id, title: job.title, crew: bookings.filter((b) => b.status === 'completed').length });
       })
       .catch((e) => toast({ title: 'Could not copy that shift', body: errMsg(e), tone: 'red' }));
-  }, [from]);
+  }, [from, meta.rules.friends.minSlots]);
 
   useEffect(() => {
     if (!hours) return;
@@ -137,9 +149,14 @@ export default function PostJob() {
   const pickCategory = (id: string) => {
     setCategory(id);
     setDressCode(dressFor(id));
+    setTasks([]);
     setTitle(''); // the title is suggested from the kind of work
   };
 
+  const menN = Math.max(1, Math.min(men, slots - 1));
+  const split = crew === 'men' ? { male: slots, female: 0 } : crew === 'women' ? { male: 0, female: slots } : crew === 'mix' && slots > 1 ? { male: menN, female: slots - menN } : null;
+  const canPair = slots >= meta.rules.friends.minSlots;
+  const workMissing = !tasks.length && description.trim().length < 10;
   const payN = Number(pay) || sugg?.recommended || 0;
   const wages = payN * slots;
   const fee = Math.round(wages * plan.feePct);
@@ -151,12 +168,20 @@ export default function PostJob() {
   const problem = !hours ? 'Choose a start and end time.' : minutesAway <= -5 ? 'That start time has already passed.' : hours > 14 ? 'A shift can be at most 14 hours.' : null;
 
   const submit = async () => {
+    if (workMissing) {
+      setAskWork(true);
+      workRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     setBusy(true);
     try {
       const r = await api.post<{ job: Job; alerted: number; invited: number; dispatchId: string | null }>('/jobs', {
         category,
         title: title || TITLE_IDEAS[category]?.[0],
-        description: description || `${title || TITLE_IDEAS[category]?.[0]}. Details will be shared on arrival.`,
+        tasks,
+        description,
+        split,
+        friends,
         startAt,
         endAt,
         pay: payN,
@@ -236,6 +261,27 @@ export default function PostJob() {
                   </button>
                 );
               })}
+            </div>
+            <div ref={workRef} className="mt-5">
+              <div className="label" id="work-label">
+                What will they do? Tap all that apply.
+              </div>
+              <div className="flex flex-wrap gap-2" role="group" aria-labelledby="work-label">
+                {[...new Set([...cat.tasks, ...tasks])].map((t) => (
+                  <button key={t} onClick={() => toggle(tasks, setTasks, t)} className={clsx('chip', tasks.includes(t) && 'chip-on')} aria-pressed={tasks.includes(t)}>
+                    {t}
+                  </button>
+                ))}
+              </div>
+              {askWork && workMissing && (
+                <p className="mt-2 text-sm font-semibold text-sindoor-600" role="alert">
+                  Tap at least one, so workers know the work before they book.
+                </p>
+              )}
+              <label className="label mt-4" htmlFor="desc">
+                Anything else they should know? (optional)
+              </label>
+              <textarea id="desc" rows={2} className="field" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="About 400 guests. Ask for Mr Sharma at the back gate." maxLength={1200} />
             </div>
           </section>
 
@@ -319,7 +365,7 @@ export default function PostJob() {
                   <span className="truncate">{address || 'Add the address'}</span>
                 </p>
                 <p className="text-sm text-slate-600">
-                  {title || TITLE_IDEAS[category]?.[0]}, {standby} standby
+                  {[title || TITLE_IDEAS[category]?.[0], split ? crewText(split)?.toLowerCase() : 'men and women', `${standby} standby`, canPair && friends && 'can bring a friend'].filter(Boolean).join(', ')}
                 </p>
               </div>
               <ChevronDown className={clsx('h-5 w-5 shrink-0 text-slate-500 transition', more && 'rotate-180')} aria-hidden />
@@ -327,6 +373,49 @@ export default function PostJob() {
 
             {more && (
               <div className="space-y-7 border-t border-line p-5 md:p-6">
+                <div>
+                  <div className="label" id="crew-label">
+                    Who should come?
+                  </div>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="crew-label">
+                    {(
+                      [
+                        ['any', 'Anyone'],
+                        ['men', 'Men only'],
+                        ['women', 'Women only'],
+                        ['mix', 'Some men, some women'],
+                      ] as [Crew, string][]
+                    )
+                      .filter(([id]) => id !== 'mix' || slots > 1)
+                      .map(([id, name]) => (
+                        <button key={id} role="radio" aria-checked={crew === id} onClick={() => setCrew(id)} className={clsx('chip', crew === id && 'chip-on')}>
+                          {name}
+                        </button>
+                      ))}
+                  </div>
+                  {crew === 'mix' && slots > 1 && (
+                    <div className="mt-4 flex flex-wrap gap-x-8 gap-y-4">
+                      <Counter label="Men" value={menN} set={setMen} min={1} max={slots - 1} />
+                      <Counter label="Women" value={slots - menN} set={(n) => setMen(slots - n)} min={1} max={slots - 1} />
+                    </div>
+                  )}
+                  {split && (
+                    <p className="mt-3 text-sm text-slate-600">
+                      Use this only when the work needs it, like helping in a women's changing room. Indian law asks for equal chances and equal pay for the same work, so the pay stays the same for everyone.
+                    </p>
+                  )}
+                </div>
+
+                {canPair && (
+                  <Option
+                    icon={<Users className="h-5 w-5 text-neel-500" />}
+                    title="Workers can bring a friend"
+                    body="A worker can share this shift with one friend and come as a pair. Each books their own spot and is paid separately."
+                    checked={friends}
+                    onChange={setFriends}
+                  />
+                )}
+
                 <div>
                   <label className="label" htmlFor="title">
                     Shift title
@@ -339,10 +428,6 @@ export default function PostJob() {
                       </button>
                     ))}
                   </div>
-                  <label className="label mt-5" htmlFor="desc">
-                    What will they do?
-                  </label>
-                  <textarea id="desc" className="field min-h-[96px]" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Number of guests, tasks, who to report to. Clear details get better workers." maxLength={1200} />
                 </div>
 
                 <Counter label="Standby workers" hint="They step in if someone drops out" value={standby} set={setStandby} min={0} max={10} />

@@ -15,6 +15,7 @@ export interface Review {
   jobTitle?: string;
   at: number;
 }
+export type Gender = 'male' | 'female' | 'other';
 export type TierId = 'Bronze' | 'Silver' | 'Gold' | 'Platinum';
 
 export interface PublicUser {
@@ -80,6 +81,7 @@ export interface Me extends PublicUser {
     verification: string;
     autoPayout?: boolean;
     emergencyContact?: string;
+    gender?: Gender | null;
   } | null;
   business?: {
     name: string;
@@ -123,6 +125,8 @@ export interface Job {
   employerId: string;
   title: string;
   category: string;
+  /** What the worker will do, in short lines */
+  tasks: string[];
   description: string;
   city: string;
   address: string;
@@ -146,7 +150,21 @@ export interface Job {
   confirmed: number;
   applied: number;
   standby: number;
+  /** Open spots. A worker sees only the ones they can take. */
   slotsLeft: number;
+  /** How many men and women the business asked for, null when anyone can come */
+  split: { male: number; female: number } | null;
+  splitLeft: { male: number; female: number } | null;
+  /** Workers can bring a friend to this shift */
+  friends: boolean;
+  /** For the business: spots kept for a while for a worker's friend */
+  holds?: { name: string; until: number }[];
+  /** For a worker who opened a friend's link */
+  friendInvite?: { name: string; heldUntil: number };
+  /** False when the business asked only for others */
+  fits?: boolean;
+  needsGender?: boolean;
+  pairOk?: boolean;
   checkinCode?: string;
   dispatchId?: string;
   distanceKm?: number;
@@ -221,6 +239,11 @@ export interface Booking {
   fee?: number;
   source?: string;
   route?: RouteInfo | null;
+  /** The friend this worker is coming with */
+  pair?: { name: string; status: BookingStatus } | null;
+  canInvite?: boolean;
+  /** The worker's own link for a friend */
+  invite?: { code: string; heldUntil: number };
   job?: Job;
   worker?: PublicUser;
   employer?: EmployerMini;
@@ -284,6 +307,7 @@ export interface Category {
   short: string;
   baseHourly: number;
   dressCode: string;
+  tasks: string[];
 }
 export interface City {
   name: string;
@@ -338,6 +362,7 @@ export interface Meta {
     sorryCredit: { standard: number; guarantee: number };
     instantBook: { minReliability: number };
     undoMinutes: number;
+    friends: { minSlots: number; holdMinutes: number; noHoldMinutes: number };
     checkInOpensHours: number;
     autoCompleteHours: number;
     arrivedOnlyHours: number;
@@ -361,7 +386,7 @@ export interface Offer {
   bonus: number;
   distanceKm: number;
   etaMin: number | null;
-  job: { id: string; title: string; category: string; pay: number; startAt: number; endAt: number; address: string; city: string; location: LatLng; employerName: string };
+  job: { id: string; title: string; category: string; tasks: string[]; description: string; pay: number; startAt: number; endAt: number; address: string; city: string; location: LatLng; employerName: string };
 }
 
 export interface LivePos {

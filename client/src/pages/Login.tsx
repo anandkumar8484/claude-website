@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import { Briefcase, ChevronLeft, GraduationCap, Radar, Store } from 'lucide-react';
 import { api, errMsg } from '../lib/api';
-import { useAuth, homeFor } from '../store/auth';
+import { useAuth, homeFor, nextPath } from '../store/auth';
 import { toast } from '../store/ui';
 import { Button, Logo } from '../components/ui';
 import type { Me } from '../lib/types';
@@ -12,7 +12,9 @@ type Role = 'worker' | 'employer';
 
 export default function Login() {
   const [params] = useSearchParams();
-  const initialRole = params.get('role') as Role | null;
+  const next = nextPath(params);
+  // a link to a worker's or a business's page already says who is signing in
+  const initialRole = (params.get('role') as Role | null) || (next?.startsWith('/w') ? 'worker' : next?.startsWith('/e') ? 'employer' : null);
   const [role, setRole] = useState<Role | null>(initialRole);
   const [step, setStep] = useState<'role' | 'phone' | 'otp'>(initialRole ? 'phone' : 'role');
   const [phone, setPhone] = useState('');
@@ -23,13 +25,12 @@ export default function Login() {
   const login = useAuth((s) => s.login);
   const current = useAuth((s) => s.user);
   const nav = useNavigate();
-  const next = params.get('next');
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
 
   const finish = (token: string, user: Me, isNew?: boolean) => {
     login(token, user);
-    if (!user.onboarded && user.role !== 'admin') nav('/onboarding');
-    else nav(next && next !== '/login' ? next : homeFor(user.role));
+    if (!user.onboarded && user.role !== 'admin') nav(next ? `/onboarding?next=${encodeURIComponent(next)}` : '/onboarding');
+    else nav(next || homeFor(user.role));
     if (!isNew) toast({ title: `Welcome back, ${user.name.split(' ')[0]}`, tone: 'green' });
   };
 
@@ -133,6 +134,7 @@ export default function Login() {
               </Button>
             </div>
           )}
+          {next?.includes('friend=') && <p className="mb-6 rounded-2xl bg-mehendi-50 p-4 text-sm font-semibold text-mehendi-600">A friend shared a shift with you. Sign in to read about it and book your own spot.</p>}
           {step === 'role' && (
             <>
               <h1 className="text-3xl font-extrabold">What brings you here?</h1>

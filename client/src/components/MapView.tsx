@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, Circle, useMap, useMapEvents, Tooltip } from 'react-leaflet';
 import L from 'leaflet';
 import clsx from 'clsx';
@@ -106,12 +106,17 @@ export function Rings({ center, radiiKm, activeIndex }: { center: LatLng; radiiK
 
 export function FitBounds({ points, padding = 48, maxZoom = 15, deps = '' }: { points: (LatLng | null | undefined)[]; padding?: number; maxZoom?: number; deps?: string }) {
   const map = useMap();
+  const first = useRef(true);
   const valid = points.filter(Boolean) as LatLng[];
   const key = deps || valid.map((p) => `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`).join('|');
   useEffect(() => {
     if (!valid.length) return;
-    if (valid.length === 1) map.setView([valid[0].lat, valid[0].lng], Math.min(maxZoom, 14));
-    else map.fitBounds(L.latLngBounds(valid.map((p) => [p.lat, p.lng])), { padding: [padding, padding], maxZoom });
+    map.invalidateSize({ animate: false }); // the map may have just been made bigger or smaller
+    // no zoom animation on opening: Leaflet throws if the map is closed in the middle of one
+    const animate = first.current ? false : undefined;
+    first.current = false;
+    if (valid.length === 1) map.setView([valid[0].lat, valid[0].lng], Math.min(maxZoom, 14), { animate });
+    else map.fitBounds(L.latLngBounds(valid.map((p) => [p.lat, p.lng])), { padding: [padding, padding], maxZoom, animate });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, map]);
   return null;

@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import { ChevronLeft, LocateFixed, ShieldCheck } from 'lucide-react';
 import { api, errMsg } from '../lib/api';
-import { useAuth, homeFor } from '../store/auth';
+import { useAuth, homeFor, nextPath } from '../store/auth';
 import { toast } from '../store/ui';
 import { useGeolocation } from '../lib/geo';
 import { inr, validMobile } from '../lib/format';
+import { taskLine } from '../lib/work';
 import { Button, Logo, Toggle } from '../components/ui';
+import { GenderPick } from '../components/GenderPick';
 import { BaseMap, ClickToPick, FitBounds, VenuePin } from '../components/MapView';
 import { CATEGORY_ICON } from '../lib/categories';
-import type { LatLng, Me } from '../lib/types';
+import type { Gender, LatLng, Me } from '../lib/types';
 
 const LANGS = ['Hindi', 'English', 'Bengali', 'Marathi', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Gujarati', 'Punjabi', 'Urdu', 'Odia'];
 const BUSINESS_TYPES = ['Banquet hall', 'Caterer', 'Event company', 'Retail shop', 'Wholesale shop', 'Salon', 'Garage', 'Restaurant', 'Warehouse', 'Coaching centre', 'Other'];
@@ -23,6 +25,7 @@ export default function Onboarding() {
   const setUser = useAuth((s) => s.setUser);
   const logout = useAuth((s) => s.logout);
   const nav = useNavigate();
+  const [params] = useSearchParams();
   const geo = useGeolocation();
   const isWorker = user.role === 'worker';
   const steps = isWorker ? ['About you', 'Where you work and get paid'] : ['Your business', 'Where workers should come'];
@@ -33,6 +36,7 @@ export default function Onboarding() {
   const [f, setF] = useState({
     name: '',
     age: '',
+    gender: null as Gender | null,
     student: true,
     college: '',
     skills: [] as string[],
@@ -82,11 +86,11 @@ export default function Onboarding() {
     setError(null);
     try {
       const body = isWorker
-        ? { name: f.name, age: Number(f.age), student: f.student, college: f.college, skills: f.skills, languages: f.languages, city: f.city, home: f.home, radiusKm: f.radiusKm, idType: f.idType, upi: f.upi, emergencyContact: f.emergencyContact }
+        ? { name: f.name, age: Number(f.age), gender: f.gender, student: f.student, college: f.college, skills: f.skills, languages: f.languages, city: f.city, home: f.home, radiusKm: f.radiusKm, idType: f.idType, upi: f.upi, emergencyContact: f.emergencyContact }
         : { name: f.name, businessName: f.businessName, businessType: f.businessType, categories: f.categories, city: f.city, home: f.home, address: f.address, gstin: f.gstin };
       const { user: u } = await api.put<{ user: Me }>('/me/onboarding', body);
       setUser(u);
-      nav(isWorker ? homeFor('worker') : '/e/post', { replace: true });
+      nav(nextPath(params) || (isWorker ? homeFor('worker') : '/e/post'), { replace: true });
     } catch (e) {
       setError(errMsg(e));
     } finally {
@@ -144,6 +148,11 @@ export default function Onboarding() {
                   <span className="text-sm text-slate-600">{f.student ? 'Yes, I study' : 'No'}</span>
                 </div>
               </div>
+              <div className="sm:col-span-2">
+                <span className="label">You are (optional)</span>
+                <GenderPick label="You are" value={f.gender} onChange={(g) => set('gender', g)} />
+                <p className="mt-1.5 text-xs text-slate-500">Used only for shifts that have separate spots for men and women.</p>
+              </div>
               {f.student && (
                 <label className="sm:col-span-2">
                   <span className="label">College or institute (optional)</span>
@@ -164,6 +173,17 @@ export default function Onboarding() {
                     );
                   })}
                 </div>
+                {f.skills.length > 0 && (
+                  <ul className="mt-3 space-y-1.5 rounded-xl bg-mist p-3 text-sm text-slate-600" aria-label="What this work is">
+                    {meta.categories
+                      .filter((c) => f.skills.includes(c.id))
+                      .map((c) => (
+                        <li key={c.id}>
+                          <span className="font-semibold text-ink">{c.short}:</span> {taskLine(c.tasks).toLowerCase().replace('excel', 'Excel')}.
+                        </li>
+                      ))}
+                  </ul>
+                )}
               </div>
             </div>
           )}

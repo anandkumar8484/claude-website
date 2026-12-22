@@ -8,6 +8,7 @@ import { toast } from '../../store/ui';
 import { emit, useSocketEvent, useWatchJob } from '../../lib/socket';
 import { useNow, fmtKm, TRAVEL_BY } from '../../lib/geo';
 import { inr, whenLabel, STATUS_LABEL, STATUS_TONE, timeFmt, relTime, untilLabel } from '../../lib/format';
+import { crewText, workLine } from '../../lib/work';
 import { startCall } from '../../lib/call';
 import { TravelTag, travelStage } from '../../components/TravelTag';
 import { Avatar, Badge, Button, Empty, Modal, PageLoader, RatingInline, ReliabilityMeter, Segmented, TierBadge, Toggle } from '../../components/ui';
@@ -175,6 +176,11 @@ export default function ManageJob() {
             <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
             {job.address}
           </p>
+          {workLine(job) && (
+            <p className="mt-1 text-sm text-slate-600">
+              <span className="font-semibold">Work:</span> {workLine(job)}
+            </p>
+          )}
           <div className="mt-4 max-w-md">
             <div className="mb-1 flex justify-between text-sm">
               <span>
@@ -185,6 +191,18 @@ export default function ManageJob() {
             <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
               <div className={clsx('h-full rounded-full transition-all', filled >= job.slots ? 'bg-mehendi-500' : 'bg-neel-500')} style={{ width: `${Math.min(100, (filled / job.slots) * 100)}%` }} />
             </div>
+            {job.split && job.splitLeft && (
+              <p className="mt-1.5 text-sm text-slate-600">
+                {job.split.male && job.split.female
+                  ? `${job.split.male - job.splitLeft.male} of ${job.split.male} men and ${job.split.female - job.splitLeft.female} of ${job.split.female} women confirmed`
+                  : crewText(job.split)}
+              </p>
+            )}
+            {open && job.holds?.map((h) => (
+              <p key={h.name + h.until} className="mt-1.5 text-sm text-slate-600">
+                1 spot is kept for a friend of {h.name} until {timeFmt(h.until)}.
+              </p>
+            ))}
           </div>
           {working.length > 0 && (
             <div className="mt-4">
@@ -276,6 +294,7 @@ export default function ManageJob() {
                       <TierBadge tier={w.tier} />
                       <Badge tone={STATUS_TONE[b.status]}>{STATUS_LABEL[b.status]}</Badge>
                       {b.isReplacement && <Badge tone="red">Replacement</Badge>}
+                      {b.pair && <Badge>With {b.pair.name}</Badge>}
                     </div>
                     <div className="mt-0.5 text-sm text-slate-600">
                       <WorkerLine b={b} eta={etaOf(b)} />
@@ -374,6 +393,7 @@ export default function ManageJob() {
                       {w.verified && <BadgeCheck className="h-4 w-4 text-neel-500" aria-label="ID verified" />}
                       <TierBadge tier={w.tier} />
                       {b.status === 'standby' && <Badge tone="amber">Standby</Badge>}
+                      {b.pair && <Badge>With {b.pair.name}</Badge>}
                       <Badge tone={b.score >= 75 ? 'green' : b.score >= 55 ? 'amber' : 'neutral'}>{b.score}% match</Badge>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">

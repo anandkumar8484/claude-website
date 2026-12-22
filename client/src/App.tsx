@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { useAuth, homeFor } from './store/auth';
+import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
+import { useAuth, homeFor, nextPath } from './store/auth';
 import { AppShell, RequireAuth } from './components/AppShell';
 import { Toaster } from './components/Toaster';
 import { PageLoader } from './components/ui';
@@ -30,8 +30,17 @@ function ScrollTop() {
   return null;
 }
 
+// Finishing sign-up lands here. A shared shift opens again; otherwise a business goes straight to posting its first one.
+function SignUp() {
+  const user = useAuth((s) => s.user);
+  const [params] = useSearchParams();
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.onboarded) return <Navigate to={nextPath(params) || (user.role === 'employer' ? '/e/post' : homeFor(user.role))} replace />;
+  return <Onboarding />;
+}
+
 export default function App() {
-  const { ready, init, user } = useAuth();
+  const { ready, init } = useAuth();
   useEffect(() => {
     init();
   }, [init]);
@@ -43,8 +52,7 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/research" element={<Research />} />
         <Route path="/login" element={<Login />} />
-        {/* finishing sign-up lands here: a business goes straight to posting its first shift */}
-        <Route path="/onboarding" element={!user ? <Navigate to="/login" replace /> : user.onboarded ? <Navigate to={user.role === 'employer' ? '/e/post' : homeFor(user.role)} replace /> : <Onboarding />} />
+        <Route path="/onboarding" element={<SignUp />} />
 
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>

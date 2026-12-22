@@ -7,6 +7,21 @@ import { randomNear, roadKm, pickTravelMode } from './geo.js';
 import { statsOf } from './services/reliability.js';
 
 const FIRST = ['Rahul', 'Aman', 'Priya', 'Sneha', 'Rohit', 'Vikas', 'Anjali', 'Pooja', 'Arjun', 'Karan', 'Neha', 'Ritika', 'Sahil', 'Deepak', 'Suresh', 'Imran', 'Faizan', 'Ayesha', 'Sana', 'Manish', 'Ravi', 'Kavya', 'Divya', 'Harsh', 'Nikhil', 'Tanvi', 'Meera', 'Yash', 'Abhishek', 'Shubham', 'Gaurav', 'Ankit', 'Simran', 'Jaspreet', 'Lakshmi', 'Arun', 'Karthik', 'Vignesh', 'Swati', 'Rakesh', 'Sourav', 'Ritu', 'Akash', 'Mohit', 'Aditya', 'Zoya', 'Farhan', 'Prakash', 'Bhavna', 'Nitin', 'Pankaj', 'Sakshi', 'Varun', 'Kunal', 'Asif', 'Deepika', 'Rohan', 'Tarun', 'Monika', 'Sunil'];
+// Only for the made-up people in the demo. Real workers say it themselves, or leave it out.
+const WOMEN = new Set(['Priya', 'Sneha', 'Anjali', 'Pooja', 'Neha', 'Ritika', 'Ayesha', 'Sana', 'Kavya', 'Divya', 'Tanvi', 'Meera', 'Simran', 'Lakshmi', 'Swati', 'Ritu', 'Zoya', 'Bhavna', 'Sakshi', 'Deepika', 'Monika']);
+const demoGender = (name) => (WOMEN.has(name.split(' ')[0]) ? 'female' : 'male');
+
+// Demo data made by an older version has no gender on its people and no task list on its shifts
+const HALL_SETUP = { title: 'Banquet hall setup crew', tasks: ['Set up tables and chairs', 'Put on chair covers', 'Set up the buffet line'] };
+export function fillDemoDetails() {
+  const demo = new Set(db.users.filter((u) => u.isBot || u.isDemo).map((u) => u.id));
+  for (const u of db.users) if (u.role === 'worker' && demo.has(u.id) && u.profile) u.profile.gender ??= demoGender(u.name);
+  const tasks = Object.fromEntries([HALL_SETUP, ...Object.values(TEMPLATES).flat()].map((t) => [t.title, t.tasks]));
+  for (const j of db.jobs) {
+    if (demo.has(j.employerId)) j.tasks ??= tasks[j.title];
+    if (/Details will be shared on arrival\.$/.test(j.description)) j.description = '';
+  }
+}
 const LAST = ['Kumar', 'Sharma', 'Verma', 'Singh', 'Yadav', 'Gupta', 'Patel', 'Reddy', 'Nair', 'Iyer', 'Das', 'Khan', 'Ansari', 'Mishra', 'Tiwari', 'Chauhan', 'Joshi', 'Pandey', 'Shaikh', 'Ghosh', 'Banerjee', 'Rao', 'Pillai', 'Jain', 'Mehta', 'Rawat', 'Saxena', 'Kulkarni', 'Thakur', 'Paswan'];
 const OWNERS = ['Rajesh Malhotra', 'Sunita Agarwal', 'Mahesh Gupta', 'Harpreet Singh', 'Anil Jain', 'Farooq Qureshi', 'Venkatesh Rao', 'Lata Deshmukh', 'Sanjay Bansal', 'Meenakshi Iyer', 'Dinesh Yadav', 'Prakash Shetty'];
 
@@ -44,38 +59,38 @@ export const BUSINESS_TYPES = [
 
 export const TEMPLATES = {
   catering: [
-    { title: 'Catering staff for wedding reception', desc: 'Serve starters and buffet, refill counters and clear tables for a 400-guest wedding reception. Training on the spot.', start: [18, 0], hours: 5.5, req: ['18+ years', 'Basic Hindi or English', 'Can stand for long hours'], perks: ['Dinner provided', '₹50 travel allowance'] },
-    { title: 'Buffet counter helper for engagement party', desc: 'Manage the live chaat counter, stack plates and keep the buffet stocked for 250 guests.', start: [19, 0], hours: 4.5, req: ['18+ years', 'Neat appearance'], perks: ['Dinner provided'] },
-    { title: 'Waiter for corporate lunch', desc: 'Serve a seated corporate lunch for 120 guests. Polite communication matters.', start: [12, 0], hours: 4, req: ['18+ years', 'Basic English'], perks: ['Lunch provided'] },
+    { title: 'Catering staff for wedding reception', tasks: ['Serve food and water', 'Refill the buffet', 'Clear plates and tables'], desc: 'Serve starters and buffet, refill counters and clear tables for a 400-guest wedding reception. Training on the spot.', start: [18, 0], hours: 5.5, req: ['18+ years', 'Basic Hindi or English', 'Can stand for long hours'], perks: ['Dinner provided', '₹50 travel allowance'] },
+    { title: 'Buffet counter helper for engagement party', tasks: ['Look after the chaat counter', 'Stack plates', 'Refill the buffet'], desc: 'Manage the live chaat counter, stack plates and keep the buffet stocked for 250 guests.', start: [19, 0], hours: 4.5, req: ['18+ years', 'Neat appearance'], perks: ['Dinner provided'] },
+    { title: 'Waiter for corporate lunch', tasks: ['Serve food at the tables', 'Pour water', 'Clear plates and tables'], desc: 'Serve a seated corporate lunch for 120 guests. Polite communication matters.', start: [12, 0], hours: 4, req: ['18+ years', 'Basic English'], perks: ['Lunch provided'] },
   ],
   event: [
-    { title: 'Stage and decor setup crew', desc: 'Help the decor team set up flowers, lights and stage for an evening sangeet. Lifting involved.', start: [9, 0], hours: 7, req: ['18+ years', 'Comfortable with lifting'], perks: ['Lunch provided', 'Tea breaks'] },
-    { title: 'Event crew for college fest', desc: 'Registration desk, crowd management and backstage help for a two-day college fest.', start: [10, 0], hours: 8, req: ['18+ years', 'Good communication'], perks: ['Lunch provided', 'Experience certificate'] },
+    { title: 'Stage and decor setup crew', tasks: ['Put up flowers and lights', 'Set up the stage', 'Carry and lift material'], desc: 'Help the decor team set up flowers, lights and stage for an evening sangeet. Lifting involved.', start: [9, 0], hours: 7, req: ['18+ years', 'Comfortable with lifting'], perks: ['Lunch provided', 'Tea breaks'] },
+    { title: 'Event crew for college fest', tasks: ['Sit at the registration desk', 'Guide the crowd', 'Help backstage'], desc: 'Registration desk, crowd management and backstage help for a two-day college fest.', start: [10, 0], hours: 8, req: ['18+ years', 'Good communication'], perks: ['Lunch provided', 'Experience certificate'] },
   ],
-  valet: [{ title: 'Valet parking for wedding night', desc: 'Park and return guests’ cars at the main gate. Must hold a valid driving licence with 1 year of experience.', start: [18, 30], hours: 5, req: ['Valid driving licence', '1 year driving experience'], perks: ['Dinner provided'] }],
-  cleaning: [{ title: 'Post-event cleanup crew', desc: 'Clear the hall, stack chairs and tables and clean the venue after a reception.', start: [22, 30], hours: 3, req: ['18+ years'], perks: ['Late-night cab drop for groups'] }],
+  valet: [{ title: 'Valet parking for wedding night', tasks: ['Park guests’ cars', 'Bring cars back'], desc: 'Park and return guests’ cars at the main gate. Must hold a valid driving licence with 1 year of experience.', start: [18, 30], hours: 5, req: ['Valid driving licence', '1 year driving experience'], perks: ['Dinner provided'] }],
+  cleaning: [{ title: 'Post-event cleanup crew', tasks: ['Clear the hall', 'Stack chairs and tables', 'Sweep and mop floors'], desc: 'Clear the hall, stack chairs and tables and clean the venue after a reception.', start: [22, 30], hours: 3, req: ['18+ years'], perks: ['Late-night cab drop for groups'] }],
   retail: [
-    { title: 'Weekend shop assistant', desc: 'Help customers, fold and arrange stock and manage the trial room during the weekend rush.', start: [11, 0], hours: 8, req: ['Basic maths', 'Friendly with customers'], perks: ['Tea and snacks', '10% staff discount'] },
-    { title: 'Billing helper for festive sale', desc: 'Pack items and help at the billing counter during the festive sale.', start: [12, 0], hours: 6, req: ['Basic maths'], perks: ['Lunch provided'] },
+    { title: 'Weekend shop assistant', tasks: ['Help customers', 'Fold and arrange stock', 'Look after the trial room'], desc: 'Help customers, fold and arrange stock and manage the trial room during the weekend rush.', start: [11, 0], hours: 8, req: ['Basic maths', 'Friendly with customers'], perks: ['Tea and snacks', '10% staff discount'] },
+    { title: 'Billing helper for festive sale', tasks: ['Pack items at billing', 'Help at the billing counter'], desc: 'Pack items and help at the billing counter during the festive sale.', start: [12, 0], hours: 6, req: ['Basic maths'], perks: ['Lunch provided'] },
   ],
   wholesale: [
-    { title: 'Loading and unloading helper', desc: 'Unload sacks from the truck and stack them in the godown. Physical work.', start: [8, 0], hours: 5, req: ['Physically fit'], perks: ['Breakfast provided'] },
-    { title: 'Stock counting helper', desc: 'Count and record stock for the yearly audit. Simple written records.', start: [10, 0], hours: 6, req: ['Can read and write numbers'], perks: ['Lunch provided'] },
+    { title: 'Loading and unloading helper', tasks: ['Unload sacks from the truck', 'Stack sacks in the godown'], desc: 'Unload sacks from the truck and stack them in the godown. Physical work.', start: [8, 0], hours: 5, req: ['Physically fit'], perks: ['Breakfast provided'] },
+    { title: 'Stock counting helper', tasks: ['Count stock', 'Write down the numbers'], desc: 'Count and record stock for the yearly audit. Simple written records.', start: [10, 0], hours: 6, req: ['Can read and write numbers'], perks: ['Lunch provided'] },
   ],
-  warehouse: [{ title: 'Packing staff for festive orders', desc: 'Pack, label and sort online-store parcels. Standing work in a ventilated warehouse.', start: [14, 0], hours: 6, req: ['18+ years'], perks: ['Snacks', 'Extra pay for overtime'] }],
-  salon: [{ title: 'Salon helper for Sunday rush', desc: 'Shampoo, sweep, manage the waiting list and assist the barbers on the busiest day.', start: [10, 0], hours: 8, req: ['Hygiene conscious'], perks: ['Free haircut'] }],
-  mechanic: [{ title: 'Two-wheeler mechanic helper', desc: 'Assist with oil changes, washing and basic servicing of bikes and scooters. ITI students preferred.', start: [10, 0], hours: 7, req: ['Basic tool knowledge'], perks: ['Lunch provided', 'Learn on the job'] }],
+  warehouse: [{ title: 'Packing staff for festive orders', tasks: ['Pack items in boxes', 'Stick labels', 'Sort parcels'], desc: 'Pack, label and sort online-store parcels. Standing work in a ventilated warehouse.', start: [14, 0], hours: 6, req: ['18+ years'], perks: ['Snacks', 'Extra pay for overtime'] }],
+  salon: [{ title: 'Salon helper for Sunday rush', tasks: ['Wash hair', 'Sweep and clean', 'Look after the waiting list'], desc: 'Shampoo, sweep, manage the waiting list and assist the barbers on the busiest day.', start: [10, 0], hours: 8, req: ['Hygiene conscious'], perks: ['Free haircut'] }],
+  mechanic: [{ title: 'Two-wheeler mechanic helper', tasks: ['Help with oil changes', 'Wash bikes and scooters', 'Hand tools to the mechanic'], desc: 'Assist with oil changes, washing and basic servicing of bikes and scooters. ITI students preferred.', start: [10, 0], hours: 7, req: ['Basic tool knowledge'], perks: ['Lunch provided', 'Learn on the job'] }],
   restaurant: [
-    { title: 'Kitchen helper for dinner rush', desc: 'Chop vegetables, wash utensils and help the chef through peak dinner hours.', start: [18, 0], hours: 5, req: ['Hygiene conscious'], perks: ['Dinner provided'] },
-    { title: 'Table service staff', desc: 'Take orders, serve food and clear tables during the lunch rush.', start: [12, 0], hours: 5, req: ['Basic English or Hindi'], perks: ['Lunch provided', 'Keep your tips'] },
+    { title: 'Kitchen helper for dinner rush', tasks: ['Chop vegetables', 'Wash utensils', 'Help the chef'], desc: 'Chop vegetables, wash utensils and help the chef through peak dinner hours.', start: [18, 0], hours: 5, req: ['Hygiene conscious'], perks: ['Dinner provided'] },
+    { title: 'Table service staff', tasks: ['Take orders', 'Serve food', 'Clear and wipe tables'], desc: 'Take orders, serve food and clear tables during the lunch rush.', start: [12, 0], hours: 5, req: ['Basic English or Hindi'], perks: ['Lunch provided', 'Keep your tips'] },
   ],
-  delivery: [{ title: 'Parcel delivery runner', desc: 'Deliver parcels within 5 km. Bring your own cycle or bike; fuel allowance included.', start: [9, 0], hours: 4, req: ['Own cycle or bike', 'Smartphone with maps'], perks: ['₹80 fuel allowance'] }],
+  delivery: [{ title: 'Parcel delivery runner', tasks: ['Pick up parcels', 'Deliver them within 5 km'], desc: 'Deliver parcels within 5 km. Bring your own cycle or bike; fuel allowance included.', start: [9, 0], hours: 4, req: ['Own cycle or bike', 'Smartphone with maps'], perks: ['₹80 fuel allowance'] }],
   tutor: [
-    { title: 'Home tutor for Class 8 maths', desc: 'Teach maths for two hours to a Class 8 CBSE student. Graduates or final-year students preferred.', start: [17, 0], hours: 2, req: ['Strong in maths'], perks: ['Regular weekly sessions possible'] },
-    { title: 'Spoken English trainer for kids', desc: 'Run a fun spoken-English session for children aged 8 to 12.', start: [16, 0], hours: 2, req: ['Fluent English'], perks: ['Certificate'] },
+    { title: 'Home tutor for Class 8 maths', tasks: ['Teach maths to one student', 'Help with homework'], desc: 'Teach maths for two hours to a Class 8 CBSE student. Graduates or final-year students preferred.', start: [17, 0], hours: 2, req: ['Strong in maths'], perks: ['Regular weekly sessions possible'] },
+    { title: 'Spoken English trainer for kids', tasks: ['Practise speaking with children', 'Run small games'], desc: 'Run a fun spoken-English session for children aged 8 to 12.', start: [16, 0], hours: 2, req: ['Fluent English'], perks: ['Certificate'] },
   ],
-  office: [{ title: 'Data entry operator', desc: 'Type customer forms into Excel. Must type 25+ words per minute.', start: [10, 0], hours: 5, req: ['Typing 25+ wpm', 'Basic Excel'], perks: ['Tea and snacks'] }],
-  promo: [{ title: 'Flyer distribution near market', desc: 'Hand out flyers and talk to shoppers about a new coaching batch.', start: [9, 0], hours: 4, req: ['Friendly and confident'], perks: ['Brand t-shirt'] }],
+  office: [{ title: 'Data entry operator', tasks: ['Type forms into Excel', 'Check entries for mistakes'], desc: 'Type customer forms into Excel. Must type 25+ words per minute.', start: [10, 0], hours: 5, req: ['Typing 25+ wpm', 'Basic Excel'], perks: ['Tea and snacks'] }],
+  promo: [{ title: 'Flyer distribution near market', tasks: ['Hand out flyers', 'Talk to shoppers'], desc: 'Hand out flyers and talk to shoppers about a new coaching batch.', start: [9, 0], hours: 4, req: ['Friendly and confident'], perks: ['Brand t-shirt'] }],
 };
 
 // What workers write about businesses after a shift (sample data).
@@ -113,11 +128,12 @@ function areaFor(city) {
 export function makeWorker({ name, city, point, isBot = true, isDemo = false, skills, student = true, stats = {}, profile = {} }) {
   const c = CITIES.find((x) => x.name === city) || nearestCity(point);
   const home = point || randomNear(c, 0.5, 12);
+  name ||= `${pick(FIRST)} ${pick(LAST)}`;
   const u = {
     id: uid('usr'),
     role: 'worker',
     phone: phone(),
-    name: name || `${pick(FIRST)} ${pick(LAST)}`,
+    name,
     city: c.name,
     createdAt: Date.now() - randInt(10, 400) * 86400000,
     onboarded: true,
@@ -128,6 +144,7 @@ export function makeWorker({ name, city, point, isBot = true, isDemo = false, sk
     online: isBot ? Math.random() < 0.45 : false,
     profile: {
       age: randInt(18, 26),
+      gender: demoGender(name),
       student,
       college: student ? pick([`${c.name} University`, `Govt. Degree College, ${c.name}`, `ITI ${c.name}`, `${c.name} Polytechnic`, `City Commerce College, ${c.name}`]) : null,
       skills: skills || [...new Set([pick(CATEGORIES).id, pick(['catering', 'catering', 'event', 'retail', 'restaurant']), pick(CATEGORIES).id])],
@@ -203,6 +220,7 @@ export function makeJob(employer, { category, dayOffset = randInt(0, 6), templat
     employerId: employer.id,
     title: t.title,
     category: cat,
+    tasks: t.tasks,
     description: t.desc,
     city: employer.city,
     address: `${employer.business.name}, ${employer.business.address}`,
@@ -405,7 +423,7 @@ function seedDemoAccounts() {
 
   const soonStart = Math.ceil((Date.now() + 150 * 60000) / (15 * 60000)) * 15 * 60000;
   const setup = makeJob(employer, { category: 'event', template: t('event', 0), startAt: soonStart, pay: 520, slots: 2 });
-  setup.title = 'Banquet hall setup crew';
+  Object.assign(setup, HALL_SETUP);
   setup.description = 'Arrange 60 round tables, chair covers and the buffet line before tonight’s reception.';
   db.jobs.push(setup);
   delhiBots.slice(4, 6).forEach((w) => seedBooking(setup, w, 'confirmed'));

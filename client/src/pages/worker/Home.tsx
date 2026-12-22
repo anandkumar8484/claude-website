@@ -8,6 +8,7 @@ import { toast } from '../../store/ui';
 import { useGeolocation, useNow } from '../../lib/geo';
 import { inr, timeFmt, dayLabel, untilLabel, STATUS_LABEL } from '../../lib/format';
 import { bookLabel, useBook } from '../../lib/book';
+import { taskLine } from '../../lib/work';
 import { Badge, Button, Empty, Segmented, Toggle, Spinner } from '../../components/ui';
 import { JobTicket } from '../../components/JobTicket';
 import { BaseMap, JobPin, PersonPin, FitBounds } from '../../components/MapView';
@@ -136,6 +137,7 @@ export default function WorkerHome() {
     return [...all.filter(free), ...all.filter((j) => !free(j))];
   }, [feed]);
   const center = origin || feed?.origin || { lat: 28.61, lng: 77.2 };
+  const picked = meta.categories.find((c) => c.id === category);
   const suspended = user.trust?.suspended;
   const firstName = user.name.split(' ')[0];
   const mapPoints = useMemo(() => [center, ...jobs.slice(0, 40).map((j) => j.location)], [center, jobs]);
@@ -216,7 +218,7 @@ export default function WorkerHome() {
         <div className={clsx('flex flex-wrap items-center gap-2', !filters && 'max-sm:hidden')}>
           <div className="relative min-w-0 flex-1 sm:min-w-[200px]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input className="field pl-9" placeholder="Search shifts, businesses or areas" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search shifts" />
+            <input className="field pl-9" placeholder="Search work, like serving or packing" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search shifts" />
           </div>
           <div className="order-last flex w-full gap-2 sm:order-none sm:w-auto">
             <select className="field min-w-0 flex-1 sm:w-auto sm:flex-none" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
@@ -255,6 +257,11 @@ export default function WorkerHome() {
             );
           })}
         </div>
+        {picked && (
+          <p className="text-sm text-slate-600">
+            <span className="font-semibold text-ink">{picked.short} work is usually:</span> {taskLine(picked.tasks).toLowerCase().replace('excel', 'Excel')}. Each shift below says exactly what you will do.
+          </p>
+        )}
       </div>
 
       <div className="flex items-center justify-between gap-3 text-sm text-slate-600">
@@ -302,7 +309,7 @@ export default function WorkerHome() {
               active={hover === j.id}
               onHover={setHover}
               action={
-                j.myBooking || j.locked || j.clash ? undefined : (
+                j.myBooking || j.locked || j.clash || j.needsGender ? undefined : (
                   <Button variant={j.bookable ? 'primary' : 'outline'} className="w-full !px-2 !text-sm" onClick={() => book(j)} loading={booking === j.id} disabled={suspended || !!booking} aria-label={`${bookLabel(j)}: ${j.title}, ${inr(j.pay)}`}>
                     {bookLabel(j)}
                   </Button>

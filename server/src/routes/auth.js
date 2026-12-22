@@ -11,6 +11,7 @@ import { ah, auth, requireRole, num } from '../http.js';
 import { selfUser, publicUser } from '../services/views.js';
 import { statsOf, isSuspended } from '../services/reliability.js';
 import { payFromPlatform } from '../services/wallet.js';
+import { GENDERS } from '../services/spots.js';
 
 const r = Router();
 const fail = (s, m) => {
@@ -115,6 +116,7 @@ r.put(
       if (!skills.length) fail(400, 'Pick at least one kind of work.');
       u.profile = {
         age,
+        gender: GENDERS.includes(b.gender) ? b.gender : null,
         student: !!b.student,
         college: b.student ? String(b.college || '').slice(0, 80) : null,
         skills,
@@ -172,6 +174,7 @@ r.patch(
     if (u.role === 'worker' && b.profile) {
       const p = b.profile;
       u.profile = { ...u.profile };
+      if (GENDERS.includes(p.gender)) u.profile.gender = p.gender;
       if (p.skills) u.profile.skills = p.skills.filter((s) => CATEGORIES.some((c) => c.id === s));
       if (p.languages) u.profile.languages = p.languages.slice(0, 6);
       if (p.radiusKm) u.profile.radiusKm = Math.min(50, Math.max(2, num(p.radiusKm, 10)));

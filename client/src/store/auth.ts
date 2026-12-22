@@ -72,4 +72,9 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 }));
 
+/** The page someone was on their way to before signing in. Only pages of this site. */
+export const nextPath = (p: URLSearchParams) => {
+  const n = p.get('next');
+  return n && /^\/(?![/\\])/.test(n) && !/^\/(login|onboarding)/.test(n) ? n : null;
+};
 export const homeFor = (role?: string) => (role === 'employer' ? '/e' : role === 'admin' ? '/admin' : '/w');

@@ -11,6 +11,7 @@ import { startDispatch, latestDispatchFor, dispatchView } from '../services/disp
 import { chargeToPlatform } from '../services/wallet.js';
 import { alertWorkersForJob } from '../services/alerts.js';
 import { botsApplyToJob } from '../services/bots.js';
+import { fits, holdsOn, partnerOf } from '../services/spots.js';
 
 const r = Router();
 const fail = (s, m) => {
@@ -41,6 +42,7 @@ r.get('/meta', (_req, res) => {
       instantBook: RULES.instantBook,
       sorryCredit: RULES.sorryCredit,
       undoMinutes: RULES.undoMinutes,
+      friends: RULES.friends,
       checkInOpensHours: RULES.checkInOpensHours,
       autoCompleteHours: RULES.autoCompleteHours,
       arrivedOnlyHours: RULES.arrivedOnlyHours,
@@ -94,11 +96,13 @@ r.get(
     const sort = req.query.sort || 'best';
     const now = Date.now();
     let list = db.jobs.filter((j) => ['open', 'filled'].includes(j.status) && j.startAt > now - 15 * 60000);
+    // spots meant only for others would just be in the way
+    if (viewer?.role === 'worker') list = list.filter((j) => fits(viewer, j) || db.bookings.some((b) => b.jobId === j.id && b.workerId === viewer.id && LIVE_STATES.includes(b.status)));
     if (cat && cat !== 'all') list = list.filter((j) => j.category === cat);
     if (q) {
       list = list.filter((j) => {
         const e = getUser(j.employerId);
-        return `${j.title} ${j.description} ${j.address} ${j.city} ${e?.business?.name || ''}`.toLowerCase().includes(q);
+        return `${j.title} ${(j.tasks || []).join(' ')} ${j.description} ${j.address} ${j.city} ${e?.business?.name || ''}`.toLowerCase().includes(q);
       });
     }
     const all = list.map((j) => ({ j, d: haversineKm(origin, j.location) }));
@@ -129,8 +133,9 @@ r.get(
 
 function ownerBooking(b) {
   const w = getUser(b.workerId);
-  const { route, ...rest } = b;
-  return { ...rest, hasRoute: !!route, route: route ? { points: route.points, distanceKm: route.distanceKm, durationMin: route.durationMin } : null, worker: publicUser(w, { withReviews: true }) };
+  const { route, friend, friendOf, ...rest } = b;
+  const partner = partnerOf(b);
+  return { ...rest, pair: partner ? { name: getUser(partner.workerId)?.name, status: partner.status } : null, hasRoute: !!route, route: route ? { points: route.points, distanceKm: route.distanceKm, durationMin: route.durationMin } : null, worker: publicUser(w, { withReviews: true }) };
 }
 
 r.get(
@@ -141,7 +146,7 @@ r.get(
     if (!job) fail(404, 'This shift does not exist anymore.');
     const viewer = req.user;
     const isOwner = viewer && (viewer.id === job.employerId || viewer.role === 'admin');
-    const out = { job: jobView(job, viewer), employer: publicUser(getUser(job.employerId), { withReviews: true }) };
+    const out = { job: jobView(job, viewer, { friendCode: String(req.query.friend || '') }), employer: publicUser(getUser(job.employerId), { withReviews: true }) };
     if (viewer?.role === 'worker' || !viewer) out.job.address = job.address;
     if (isOwner) {
       const order = { checked_in: 0, arrived: 1, on_the_way: 2, confirmed: 3, standby: 4, applied: 5, completed: 6, no_show: 7, cancelled: 8, rejected: 9, withdrawn: 10 };
@@ -176,6 +181,14 @@ r.post(
     if (pay < 100) fail(400, 'Pay must be at least ₹100 per worker.');
     const slots = Math.round(num(b.slots, 1));
     if (slots < 1 || slots > 50) fail(400, 'You can hire between 1 and 50 workers per shift.');
+    const tasks = [...new Set((Array.isArray(b.tasks) ? b.tasks : []).map((t) => String(t).trim().slice(0, 60)).filter(Boolean))].slice(0, 8);
+    const description = String(b.description || '').trim().slice(0, 1200);
+    if (!tasks.length && description.length < 10) fail(400, 'Say what the workers will do, so they know the work before they book.');
+    let split = null;
+    if (b.split) {
+      split = { male: Math.round(num(b.split.male, -1)), female: Math.round(num(b.split.female, -1)) };
+      if (split.male < 0 || split.female < 0 || split.male + split.female !== slots) fail(400, `The men and women you ask for must add up to ${slots}.`);
+    }
     const lat = num(b.location?.lat, NaN);
     const lng = num(b.location?.lng, NaN);
     const location = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : e.home;
@@ -189,7 +202,7 @@ r.post(
 
     // "Post again": the people who worked that shift are asked first
     const last = b.inviteFrom ? getJob(b.inviteFrom) : null;
-    const invited = last && last.employerId === e.id ? bookingsForJob(last.id).filter((x) => x.status === 'completed').map((x) => x.workerId) : [];
+    const invited = last && last.employerId === e.id ? bookingsForJob(last.id).filter((x) => x.status === 'completed' && fits(getUser(x.workerId), { split })).map((x) => x.workerId) : [];
 
     const urgent = !!b.urgent;
     const job = {
@@ -197,7 +210,8 @@ r.post(
       employerId: e.id,
       title: title.slice(0, 90),
       category: cat.id,
-      description: String(b.description || '').slice(0, 1200),
+      tasks,
+      description,
       city: nearestCity(location).name,
       address: String(b.address || e.business?.address || '').slice(0, 160) || `${e.business?.name}, ${e.city}`,
       location,
@@ -205,6 +219,8 @@ r.post(
       endAt,
       pay,
       slots,
+      split,
+      friends: b.friends !== false,
       standbySlots: Math.max(0, Math.min(10, Math.round(num(b.standbySlots, 0)))),
       requirements: (b.requirements || []).map(String).filter(Boolean).slice(0, 8),
       perks: (b.perks || []).map(String).filter(Boolean).slice(0, 8),
@@ -249,6 +265,7 @@ r.patch(
     const b = req.body || {};
     if (b.pay !== undefined) job.pay = Math.max(100, Math.round(num(b.pay, job.pay)));
     if (b.slots !== undefined) {
+      if (job.split) fail(409, 'This shift has separate spots for men and women, so its size cannot be changed. Post another shift instead.');
       const confirmed = bookingsForJob(job.id).filter((x) => CONFIRMED_STATES.includes(x.status)).length;
       job.slots = Math.max(confirmed, Math.min(50, Math.round(num(b.slots, job.slots))));
       if (job.status === 'filled' && job.slots > confirmed) job.status = 'open';
@@ -282,7 +299,7 @@ r.post(
     const job = ownJob(req);
     if (!['open', 'filled'].includes(job.status)) fail(409, 'This shift is closed.');
     const d = startDispatch(job, { reason: 'urgent', needed: Math.max(1, num(req.body.needed, 1)) });
-    if (!d) fail(409, 'All slots are already filled.');
+    if (!d) fail(409, holdsOn(job).length ? 'The open spot is being kept for a worker’s friend for a few minutes.' : 'All slots are already filled.');
     res.json({ dispatch: dispatchView(d) });
   }),
 );
@@ -317,7 +334,7 @@ r.post(
   ah((req, res) => {
     const job = getJob(req.params.id);
     if (!job) fail(404, 'Shift not found.');
-    const b = applyToJob(req.user, job, req.body?.note);
+    const b = applyToJob(req.user, job, req.body?.note, { withFriend: !!req.body?.withFriend, friendCode: String(req.body?.friendCode || '') });
     res.json({ booking: { id: b.id, status: b.status }, job: jobView(job, req.user) });
   }),
 );

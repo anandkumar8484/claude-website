@@ -7,6 +7,7 @@ import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { inr, relTime, validMobile } from '../../lib/format';
 import { Avatar, Button, ReliabilityMeter, Stars, TierBadge, Toggle } from '../../components/ui';
+import { GenderPick } from '../../components/GenderPick';
 import { CATEGORY_ICON } from '../../lib/categories';
 import type { Me } from '../../lib/types';
 
@@ -28,6 +29,7 @@ export default function WorkerProfile() {
   const [skills, setSkills] = useState<string[]>(user.profile?.skills || []);
   const [upi, setUpi] = useState(user.profile?.upi || '');
   const [emergency, setEmergency] = useState(user.profile?.emergencyContact || '');
+  const [gender, setGender] = useState(user.profile?.gender || null);
   const [radius, setRadius] = useState(user.profile?.radiusKm || 10);
   const [alerts, setAlerts] = useState(user.alerts || { enabled: true, categories: user.profile?.skills || [], radiusKm: 15, minPay: 0 });
   const [busy, setBusy] = useState(false);
@@ -40,7 +42,7 @@ export default function WorkerProfile() {
     }
     setBusy(true);
     try {
-      const { user: u } = await api.patch<{ user: Me }>('/me', { profile: { skills, upi, radiusKm: radius, emergencyContact: emergency }, alerts });
+      const { user: u } = await api.patch<{ user: Me }>('/me', { profile: { skills, upi, radiusKm: radius, emergencyContact: emergency, gender }, alerts });
       setUser(u);
       toast({ title: 'Profile saved', tone: 'green' });
     } catch (e) {
@@ -205,6 +207,11 @@ export default function WorkerProfile() {
             </label>
             <input id="emergency" className="field" inputMode="numeric" value={emergency} onChange={(e) => setEmergency(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="Used only if you press SOS" />
             {emergency && !validMobile(emergency) && <p className="mt-1 text-sm text-sindoor-600">Enter the full 10-digit mobile number, or SOS cannot text it.</p>}
+          </div>
+          <div>
+            <div className="label">You are</div>
+            <GenderPick label="You are" value={gender} onChange={setGender} />
+            <p className="mt-1.5 text-xs text-slate-500">Used only for shifts that have separate spots for men and women.</p>
           </div>
         </div>
       </section>

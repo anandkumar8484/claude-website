@@ -57,8 +57,9 @@ const NAV: Record<Role, NavItem[]> = {
 export function RequireAuth({ role }: { role?: Role }) {
   const user = useAuth((s) => s.user);
   const loc = useLocation();
-  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
-  if (!user.onboarded && user.role !== 'admin') return <Navigate to="/onboarding" replace />;
+  const next = `?next=${encodeURIComponent(loc.pathname + loc.search)}`;
+  if (!user) return <Navigate to={`/login${next}`} replace />;
+  if (!user.onboarded && user.role !== 'admin') return <Navigate to={`/onboarding${next}`} replace />;
   if (role && user.role !== role) return <Navigate to={homeFor(user.role)} replace />;
   return <Outlet />;
 }

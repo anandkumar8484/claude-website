@@ -4,6 +4,7 @@ import { BadgeCheck, Clock, Heart, Lock, MapPin, Users, Zap, Flame } from 'lucid
 import { CategoryIcon } from '../lib/categories';
 import { inr, timeFmt, dayLabel, STATUS_LABEL, STATUS_TONE } from '../lib/format';
 import { fmtKm } from '../lib/geo';
+import { crewText, workLine } from '../lib/work';
 import { Badge, RatingInline } from './ui';
 import type { ReactNode } from 'react';
 import type { Job } from '../lib/types';
@@ -42,6 +43,7 @@ export function JobTicket({ job, to, active, notch = '#F3F4F8', onHover, compact
           {job.boosted && <Badge tone="amber"><Flame className="h-3 w-3" aria-hidden />Featured</Badge>}
           {job.myBooking && <Badge tone={STATUS_TONE[job.myBooking.status]}>{STATUS_LABEL[job.myBooking.status]}</Badge>}
           {job.clash && <Badge>Same time as your shift</Badge>}
+          {job.split && (!job.split.male || !job.split.female) && <Badge>{crewText(job.split)}</Badge>}
           {job.locked && (
             <Badge tone="neutral">
               <Lock className="h-3 w-3" aria-hidden />
@@ -63,6 +65,11 @@ export function JobTicket({ job, to, active, notch = '#F3F4F8', onHover, compact
           {job.employer?.verified && <BadgeCheck className="h-4 w-4 shrink-0 text-neel-500" aria-label="Verified business" />}
           <RatingInline rating={job.employer?.rating} className="shrink-0 text-xs" />
         </div>
+        {!compact && workLine(job) && (
+          <p className="mt-2 line-clamp-3 text-sm leading-snug">
+            <span className="font-semibold">Work:</span> {workLine(job)}
+          </p>
+        )}
         {!compact && (
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
             <span className="inline-flex items-center gap-1">

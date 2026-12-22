@@ -17,6 +17,7 @@ import { statsOf, isSuspended, isPriorityTier, isInvited, canBookInstantly, undo
 import { bookingView, jobView, jobCounts, overlapping, LIVE_STATES, CONFIRMED_STATES } from './views.js';
 import { systemMessage, postMessage } from './chat.js';
 import { startDispatch, stopDispatchForJob } from './dispatch.js';
+import { canInvite, dropInvite, findInvite, fits, genderOf, holdsOn, makeInvite, partnerOf, roomFor, splitLeft, spotFor } from './spots.js';
 import { botEmployerReview, botEmployerOnArrived, botEmployerOnCheckIn, botWorkerOnConfirmed } from './bots.js';
 
 const fail = (s, m) => {
@@ -74,8 +75,49 @@ export function newBooking(job, worker, { status = 'applied', note = '' } = {}) 
   return b;
 }
 
+const KIND = { male: 'men', female: 'women' };
+
+// Why someone cannot be confirmed although the shift still has an open spot
+function noRoomReason(worker, job) {
+  if (jobCounts(job).slotsLeft <= 0) return 'All the spots are already filled.';
+  if (!fits(worker, job)) return `The business asked for ${KIND[genderOf(worker) === 'male' ? 'female' : 'male']} for this shift.`;
+  const hold = holdsOn(job)[0];
+  if (hold && (!job.split || splitLeft(job)[spotFor(worker, job)] > 0)) return `The open spot is held for a friend of ${getUser(hold.workerId)?.name} until ${fmtTime(hold.friend.heldUntil)}.`;
+  return `All the spots for ${KIND[spotFor(worker, job)]} are filled.`;
+}
+
+// ---------------------------------------------------------------- pairs
+// The worker shares a link. The friend signs in and books for themselves, so everyone on
+// a shift has their own ID check, code and pay.
+export function inviteFriend(b) {
+  const job = getJob(b.jobId);
+  if (!canInvite(b, job)) fail(409, partnerOf(b) ? 'You are already coming with someone.' : 'There is no open spot to share on this shift.');
+  makeInvite(b, job);
+  emitBooking(b);
+  emitJobUpdate(job);
+  save();
+  return b;
+}
+
+export function comeAlone(b) {
+  const p = partnerOf(b);
+  if (p) fail(409, `${getUser(p.workerId)?.name} has already booked to come with you. Only they can cancel their own spot.`);
+  dropInvite(b);
+  emitBooking(b);
+  emitJobUpdate(getJob(b.jobId));
+  save();
+  return b;
+}
+
+function tellPartner(b, reason) {
+  const p = partnerOf(b);
+  if (!p) return;
+  notify(p.workerId, { type: 'booking', title: `${getUser(b.workerId)?.name} is not coming with you`, body: `${reason} Your own spot has not changed.`, link: `/w/shifts/${p.id}` });
+  emitBooking(p);
+}
+
 // ---------------------------------------------------------------- apply
-export function applyToJob(worker, job, note = '') {
+export function applyToJob(worker, job, note = '', { withFriend = false, friendCode = '' } = {}) {
   if (worker.role !== 'worker') fail(403, 'Only workers can apply to shifts.');
   if (!worker.onboarded) fail(400, 'Finish your profile before applying.');
   if (isSuspended(worker)) fail(403, `Your account is paused until ${fmtWhen(statsOf(worker).suspendedUntil)} because of repeated no-shows or last-minute cancellations.`);
@@ -89,12 +131,20 @@ export function applyToJob(worker, job, note = '') {
   }
   const clash = overlapping(worker, job);
   if (clash) fail(409, `You already have a shift at this time (${getJob(clash.jobId)?.title}).`);
+  if (!fits(worker, job)) fail(409, noRoomReason(worker, job));
+  if (job.split && !genderOf(worker)) fail(400, 'This shift has separate spots for men and women. Choose yours on the shift page first.');
 
+  const invite = findInvite(job, friendCode, worker.id);
   const b = newBooking(job, worker, { note: String(note || '').slice(0, 300) });
+  if (invite) {
+    // pairing the two frees the spot that was held, so the friend can take it now
+    b.friendOf = invite.id;
+    invite.friend.bookingId = b.id;
+  }
   const employer = getUser(job.employerId);
   const s = statsOf(worker);
   let instant = false;
-  const wouldBook = job.instantBook && canBookInstantly(worker, job) && jobCounts(job).slotsLeft > 0;
+  const wouldBook = job.instantBook && canBookInstantly(worker, job) && roomFor(worker, job) > 0;
   const short = Math.ceil(job.pay - walletOf(employer).balance);
   if (wouldBook && short <= 0) {
     confirmBooking(b, job, { source: 'instant' });
@@ -102,19 +152,23 @@ export function applyToJob(worker, job, note = '') {
     notify(employer.id, {
       type: 'applicant',
       title: `${worker.name} booked your shift`,
-      body: `${s.rating.count ? `${s.rating.avg.toFixed(1)}★, ` : ''}${s.reliability}% reliable, ${b.distanceKm} km away. ${jobCounts(job).slotsLeft ? `${jobCounts(job).slotsLeft} spots left` : 'All spots are filled'} for ${job.title}.`,
+      body: `${invite ? `Coming with ${getUser(invite.workerId)?.name}. ` : ''}${s.rating.count ? `${s.rating.avg.toFixed(1)}★, ` : ''}${s.reliability}% reliable, ${b.distanceKm} km away. ${jobCounts(job).slotsLeft ? `${jobCounts(job).slotsLeft} spots left` : 'All spots are filled'} for ${job.title}.`,
       link: `/e/jobs/${job.id}`,
     });
   } else {
     notify(employer.id, {
       type: 'applicant',
       title: `New applicant: ${worker.name}`,
-      body: `${s.rating.count ? `${s.rating.avg.toFixed(1)}★, ` : ''}${s.reliability}% reliable, ${b.distanceKm} km away. ${job.title}.${wouldBook ? ` Add ₹${short} to your wallet to confirm them.` : ''}`,
+      body: `${invite ? `Wants to come with ${getUser(invite.workerId)?.name}. ` : ''}${s.rating.count ? `${s.rating.avg.toFixed(1)}★, ` : ''}${s.reliability}% reliable, ${b.distanceKm} km away. ${job.title}.${wouldBook ? ` Add ₹${short} to your wallet to confirm them.` : ''}`,
       link: `/e/jobs/${job.id}?tab=applicants`,
     });
     systemMessage(b, `${worker.name} applied for this shift.${b.note ? ` Note: "${b.note}"` : ''}`);
     if (employer.isBot) botEmployerReview(b);
   }
+  if (invite) {
+    notify(invite.workerId, { type: 'booking', title: instant ? `${worker.name} is coming with you` : `${worker.name} asked to come with you`, body: instant ? `They booked their own spot for ${job.title}.` : 'The business has to say yes to them first.', link: `/w/shifts/${invite.id}` });
+    emitBooking(invite);
+  } else if (withFriend && canInvite(b, job)) makeInvite(b, job);
   emitBooking(b);
   emitJobUpdate(job);
   logEvent('applied', `${worker.name} applied to ${job.title} (${job.city})${instant ? ' and was booked in one tap' : ''}`, { jobId: job.id });
@@ -128,6 +182,7 @@ export function confirmBooking(b, job, { bonus = 0, source = 'employer', allowNe
   const worker = getUser(b.workerId);
   if (!['applied', 'standby'].includes(b.status)) fail(409, 'This worker is no longer available for this shift.');
   if (jobCounts(job).slotsLeft <= 0) fail(409, 'All slots are filled. Add this worker as standby instead.');
+  if (roomFor(worker, job) <= 0) fail(409, noRoomReason(worker, job));
   const w = walletOf(employer);
   if (!allowNegative && w.balance < job.pay) {
     fail(402, `Add ₹${Math.ceil(job.pay - w.balance)} to your wallet to confirm. Wages stay in escrow until the shift ends.`);
@@ -138,6 +193,7 @@ export function confirmBooking(b, job, { bonus = 0, source = 'employer', allowNe
   b.status = 'confirmed';
   b.confirmedAt = Date.now();
   b.source = source;
+  if (job.split) b.spot = spotFor(worker, job);
   if (jobCounts(job).slotsLeft === 0 && job.status === 'open') job.status = 'filled';
 
   notify(worker.id, {
@@ -205,6 +261,7 @@ export function cancelByWorker(b, reason = 'other', note = '') {
   const employer = getUser(b.employerId);
   if (['applied', 'standby'].includes(b.status)) {
     b.status = 'withdrawn';
+    tellPartner(b, 'They took back their application.');
     emitBooking(b);
     emitJobUpdate(job);
     save();
@@ -219,6 +276,7 @@ export function cancelByWorker(b, reason = 'other', note = '') {
     if (job.status === 'filled') job.status = 'open';
     notify(employer.id, { type: 'applicant', title: `${worker.name} undid their booking`, body: `The spot is open again for ${job.title}. Your ₹${job.pay} is back in your wallet.`, link: `/e/jobs/${job.id}` });
     systemMessage(b, `${worker.name} undid this booking a few minutes after making it.`);
+    tellPartner(b, 'They undid their booking.');
     emitBooking(b);
     emitJobUpdate(job);
     save();
@@ -256,6 +314,7 @@ export function cancelByWorker(b, reason = 'other', note = '') {
     link: `/e/jobs/${job.id}`,
   });
   systemMessage(b, `${worker.name} cancelled this shift. Reason: ${b.cancelReason}.`);
+  tellPartner(b, 'They cancelled.');
   emitBooking(b);
   emitJobUpdate(job);
   logEvent('worker_cancelled', `${worker.name} cancelled ${job.title} (${p.label})`, { jobId: job.id, severity: 'warn' });
@@ -299,7 +358,7 @@ export function markNoShow(b, { by = 'system' } = {}) {
   return { dispatchId: dispatch?.id || null };
 }
 
-export function cancelByEmployer(b, reason = 'Plans changed') {
+export function cancelByEmployer(b, reason = 'Plans changed', { wholeShift = false } = {}) {
   const job = getJob(b.jobId);
   const worker = getUser(b.workerId);
   const employer = getUser(b.employerId);
@@ -327,6 +386,7 @@ export function cancelByEmployer(b, reason = 'Plans changed') {
     link: '/w',
   });
   systemMessage(b, `The employer cancelled this booking.${compensation ? ` ₹${compensation} compensation was paid to ${worker.name}.` : ''}`);
+  if (!wholeShift) tellPartner(b, 'The business removed them.');
   emitBooking(b);
   emitJobUpdate(job);
   save();
@@ -337,7 +397,7 @@ export function cancelJob(job) {
   // people already at work must be paid, so the shift is finished, not cancelled
   if (bookingsForJob(job.id).some((b) => b.status === 'checked_in')) fail(409, 'Someone is already working on this shift. Finish it and pay them instead.');
   for (const b of bookingsForJob(job.id)) {
-    if (['confirmed', 'on_the_way', 'arrived'].includes(b.status)) cancelByEmployer(b, 'Shift cancelled');
+    if (['confirmed', 'on_the_way', 'arrived'].includes(b.status)) cancelByEmployer(b, 'Shift cancelled', { wholeShift: true });
     else if (['applied', 'standby'].includes(b.status)) rejectBooking(b);
   }
   stopDispatchForJob(job.id);
@@ -554,6 +614,7 @@ export function confirmBest(job) {
   let short = 0;
   for (const b of queue) {
     if (jobCounts(job).slotsLeft <= 0) break;
+    if (roomFor(getUser(b.workerId), job) <= 0) continue; // no spot of their kind, or it is held for a friend
     if (walletOf(employer).balance < job.pay) {
       short = Math.ceil(job.pay * Math.min(jobCounts(job).slotsLeft, queue.length - names.length) - walletOf(employer).balance);
       break;
@@ -562,7 +623,7 @@ export function confirmBest(job) {
     names.push(getUser(b.workerId)?.name);
   }
   if (!names.length && short) fail(402, `Add ₹${short} to your wallet to confirm them.`);
-  if (!names.length) fail(409, 'There is nobody waiting to be confirmed.');
+  if (!names.length) fail(409, queue.length ? noRoomReason(getUser(queue[0].workerId), job) : 'There is nobody waiting to be confirmed.');
   return { confirmed: names.length, names, short };
 }
 

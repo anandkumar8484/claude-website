@@ -1,22 +1,28 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { BadgeCheck, ChevronLeft, Clock, Gift, Lock, MapPin, Shirt, ShieldCheck, Users, Zap, CheckCircle2 } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { BadgeCheck, Check, ChevronLeft, Clock, Gift, Lock, MapPin, Shirt, ShieldCheck, UserCheck, Users, Zap, CheckCircle2 } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { useSocketEvent } from '../../lib/socket';
 import { fetchRoute, haversineKm, useNow, fmtKm } from '../../lib/geo';
-import { inr, whenLabel, STATUS_LABEL, STATUS_TONE, clock, relTime } from '../../lib/format';
+import { inr, whenLabel, STATUS_LABEL, STATUS_TONE, clock, relTime, timeFmt } from '../../lib/format';
+import { crewText } from '../../lib/work';
 import { bookLabel, useBook } from '../../lib/book';
-import { ActionBar, Badge, Button, PageLoader, RatingInline, Stars, Avatar } from '../../components/ui';
+import { ActionBar, Badge, Button, PageLoader, RatingInline, Segmented, Stars, Avatar } from '../../components/ui';
+import { GenderPick } from '../../components/GenderPick';
+import { InviteFriend, PAIR_OPTIONS } from '../../components/InviteFriend';
 import { BaseMap, VenuePin, PersonPin, RouteLine, FitBounds } from '../../components/MapView';
 import { TravelPlanner } from '../../components/TravelPlanner';
 import { CategoryIcon } from '../../lib/categories';
-import type { Job, PublicUser, RouteInfo } from '../../lib/types';
+import type { Booking, Gender, Job, Me, PublicUser, RouteInfo } from '../../lib/types';
 
 export default function JobDetail() {
   const { id } = useParams();
+  const [params] = useSearchParams();
+  const friendCode = params.get('friend') || undefined;
   const user = useAuth((s) => s.user)!;
+  const setUser = useAuth((s) => s.setUser);
   const meta = useAuth((s) => s.meta)!;
   const nav = useNavigate();
   const now = useNow(1000);
@@ -24,23 +30,29 @@ export default function JobDetail() {
   const [employer, setEmployer] = useState<PublicUser | null>(null);
   const [route, setRoute] = useState<RouteInfo | null>(null);
   const [note, setNote] = useState('');
+  const [come, setCome] = useState<'alone' | 'pair'>('alone');
+  const [mine, setMine] = useState<Booking | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const { book, busy: booking } = useBook(() => load());
 
   const load = async () => {
     try {
-      const r = await api.get<{ job: Job; employer: PublicUser }>(`/jobs/${id}`);
+      const r = await api.get<{ job: Job; employer: PublicUser }>(`/jobs/${id}${friendCode ? `?friend=${encodeURIComponent(friendCode)}` : ''}`);
       setJob(r.job);
       setEmployer(r.employer);
+      // someone still waiting for a yes can already ask a friend along from here
+      const mb = r.job.myBooking;
+      setMine(mb && mb.status === 'applied' ? (await api.get<{ booking: Booking }>(`/bookings/${mb.id}`)).booking : null);
     } catch (e) {
       setErr(errMsg(e));
     }
   };
   useEffect(() => {
     load();
+    // one-tap booking switches on once the ID check passes, so load again then
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, user.verified]);
   useSocketEvent<{ jobId: string }>('booking:update', (b) => {
     if (b.jobId === id) load();
   });
@@ -68,7 +80,22 @@ export default function JobDetail() {
     }
   };
 
+  const saveGender = async (gender: Gender) => {
+    setBusy(true);
+    try {
+      const { user: u } = await api.patch<{ user: Me }>('/me', { profile: { gender } });
+      setUser(u);
+      await load();
+    } catch (e) {
+      toast({ title: 'Could not save that', body: errMsg(e), tone: 'red' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const mb = job.myBooking;
+  const crew = crewText(job.split);
+  const invite = !mb && job.friendInvite;
   const lockedLeft = job.locked ? Math.max(0, (job.earlyAccessUntil - now) / 1000) : 0;
   const straightKm = haversineKm(origin, job.location);
   const perHour = Math.round(job.pay / job.hours);
@@ -93,6 +120,7 @@ export default function JobDetail() {
         <Button variant="outline" className="w-full" onClick={withdraw} loading={busy}>
           Withdraw application
         </Button>
+        {mine && <InviteFriend b={mine} onChange={setMine} />}
       </div>
     );
   } else if (mb && mb.status === 'rejected') {
@@ -109,9 +137,19 @@ export default function JobDetail() {
     );
   } else if (job.clash) {
     cta = <div className="rounded-xl bg-mist px-4 py-3 text-sm font-semibold text-slate-600">You already have a shift at this time. Pick one that starts later, or cancel the other one first.</div>;
+  } else if (job.fits === false) {
+    cta = <div className="rounded-xl bg-mist px-4 py-3 text-sm font-semibold text-slate-600">The business asked for {job.split?.male ? 'men' : 'women'} for this shift.</div>;
+  } else if (job.needsGender) {
+    cta = (
+      <div className="space-y-2">
+        <p className="text-sm font-semibold">This shift has separate spots for men and women. You are:</p>
+        <GenderPick label="You are" onChange={saveGender} disabled={busy} />
+        <p className="text-xs text-slate-500">Asked once. You can change it in your profile.</p>
+      </div>
+    );
   } else {
     const main = (
-      <Button size="lg" className="w-full" onClick={() => book(job, note)} loading={booking === job.id} disabled={user.trust?.suspended}>
+      <Button size="lg" className="w-full" onClick={() => book(job, { note, friendCode, withFriend: come === 'pair' && job.pairOk })} loading={booking === job.id} disabled={user.trust?.suspended}>
         {{ Book: 'Book this shift', Apply: 'Apply for this shift', Waitlist: 'Join the waitlist' }[bookLabel(job)]}
       </Button>
     );
@@ -122,6 +160,17 @@ export default function JobDetail() {
           <textarea className="field min-h-[72px] resize-none text-sm" placeholder="Add a note for the business (optional): experience, when you can reach" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
         )}
         {main}
+        {job.pairOk && (
+          <details className="rounded-xl bg-mist px-3 py-2">
+            <summary className="cursor-pointer text-sm font-semibold text-slate-700">Want to bring a friend?</summary>
+            <div className="mt-2 space-y-2 pb-1">
+              <Segmented value={come} onChange={setCome} options={PAIR_OPTIONS} />
+              <p className="text-xs text-slate-600">
+                {come === 'pair' ? 'Book your spot, then send this shift to your friend. They book their own spot and get their own pay.' : 'You are booking only for yourself.'}
+              </p>
+            </div>
+          </details>
+        )}
         <p className="text-center text-xs text-slate-500">
           {job.bookable
             ? `No approval needed. Wrong tap? Undo it free for ${meta.rules.undoMinutes} minutes.`
@@ -143,6 +192,15 @@ export default function JobDetail() {
         <ChevronLeft className="h-4 w-4" />
         Back
       </button>
+
+      {invite && (
+        <p className="mb-4 flex items-start gap-2 rounded-2xl bg-mehendi-50 p-4 text-sm text-mehendi-600" role="status">
+          <Users className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            <span className="font-bold">{invite.name} wants you to come along.</span> {invite.heldUntil > now ? `A spot is kept for you until ${timeFmt(invite.heldUntil)}. ` : ''}Read what the work is, then book your own spot.
+          </span>
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-6">
@@ -188,6 +246,12 @@ export default function JobDetail() {
                     {job.applied > 0 && <span className="text-slate-500">, {job.applied} applied</span>}
                   </span>
                 </li>
+                {crew && (
+                  <li className="flex items-center gap-2">
+                    <UserCheck className="h-4 w-4 text-slate-400" />
+                    {job.split!.male && job.split!.female ? `The business wants ${crew}` : crew}
+                  </li>
+                )}
               </ul>
             </div>
             <div className="ticket-stub flex w-[120px] flex-col items-center justify-center bg-haldi-50 px-2 text-center sm:w-[150px]">
@@ -198,31 +262,20 @@ export default function JobDetail() {
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-2xl border border-line bg-white">
-            <div className="h-64 md:h-80">
-              <BaseMap center={job.location} zoom={13}>
-                <VenuePin position={job.location} label={job.employer?.name} />
-                {origin && <PersonPin position={origin} name={user.name} me />}
-                {route && <RouteLine points={route.points} />}
-                <FitBounds points={[job.location, origin]} />
-              </BaseMap>
-            </div>
-            <div className="p-5">
-              <div className="mb-3 flex items-baseline justify-between">
-                <h2 className="text-lg font-bold">Getting there</h2>
-                {route && (
-                  <span className="text-sm text-slate-600">
-                    {fmtKm(route.distanceKm)} by road, about {route.durationMin} min
-                  </span>
-                )}
-              </div>
-              {Number.isFinite(straightKm) && <TravelPlanner distanceKm={straightKm} startAt={job.startAt} from={origin} to={job.location} jobId={job.id} booking={mb} />}
-            </div>
-          </section>
-
           <section className="rounded-2xl border border-line bg-white p-5">
-            <h2 className="text-lg font-bold">About the work</h2>
-            <p className="mt-2 text-[15px] leading-relaxed text-slate-700">{job.description}</p>
+            <h2 className="text-lg font-bold">What you will do</h2>
+            {job.tasks.length > 0 && (
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                {job.tasks.map((t) => (
+                  <li key={t} className="flex items-start gap-2 text-[15px] font-medium">
+                    <Check className="mt-0.5 h-5 w-5 shrink-0 text-mehendi-500" aria-hidden />
+                    {t}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {job.description && <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-slate-700">{job.description}</p>}
+            {!job.tasks.length && !job.description && <p className="mt-2 text-[15px] text-slate-700">The business has not written the details. Ask them in the chat once you book.</p>}
             <div className="mt-5 grid gap-5 sm:grid-cols-3">
               <div>
                 <h3 className="flex items-center gap-1.5 text-sm font-bold">
@@ -251,6 +304,28 @@ export default function JobDetail() {
                 </h3>
                 <p className="mt-2 text-sm text-slate-700">{job.dressCode || 'Neat and clean clothes'}</p>
               </div>
+            </div>
+          </section>
+
+          <section className="overflow-hidden rounded-2xl border border-line bg-white">
+            <div className="h-64 md:h-80">
+              <BaseMap center={job.location} zoom={13}>
+                <VenuePin position={job.location} label={job.employer?.name} />
+                {origin && <PersonPin position={origin} name={user.name} me />}
+                {route && <RouteLine points={route.points} />}
+                <FitBounds points={[job.location, origin]} />
+              </BaseMap>
+            </div>
+            <div className="p-5">
+              <div className="mb-3 flex items-baseline justify-between">
+                <h2 className="text-lg font-bold">Getting there</h2>
+                {route && (
+                  <span className="text-sm text-slate-600">
+                    {fmtKm(route.distanceKm)} by road, about {route.durationMin} min
+                  </span>
+                )}
+              </div>
+              {Number.isFinite(straightKm) && <TravelPlanner distanceKm={straightKm} startAt={job.startAt} from={origin} to={job.location} jobId={job.id} booking={mb} />}
             </div>
           </section>
 

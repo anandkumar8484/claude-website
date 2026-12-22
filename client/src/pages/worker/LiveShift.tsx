@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import clsx from 'clsx';
-import { AlertTriangle, Check, ChevronLeft, Clock, MapPin, MessageCircle, Navigation, Phone, Play, Siren, Star, Undo2, Wallet } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, Clock, ExternalLink, KeyRound, MapPin, Maximize2, MessageCircle, Minimize2, Navigation, Phone, Play, Siren, Star, Undo2, Wallet } from 'lucide-react';
 import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { emit, useSocketEvent, useWatchJob } from '../../lib/socket';
-import { fetchRoute, haversineKm, randomNear, resample, roadKm, useNow, fmtKm, CITY_SPEED, travelOptions, recommendTravel, useTravelChoice, TRAVEL_SPEED, TRAVEL_BY } from '../../lib/geo';
+import { fetchRoute, gmapsDir, haversineKm, randomNear, resample, roadKm, useNow, fmtKm, CITY_SPEED, travelOptions, recommendTravel, useTravelChoice, TRAVEL_SPEED, TRAVEL_BY, TRAVEL_MAPS_MODE } from '../../lib/geo';
 import { inr, timeFmt, dayLabel, clock, untilLabel, STATUS_LABEL } from '../../lib/format';
+import { workLine } from '../../lib/work';
 import { startCall } from '../../lib/call';
 import { Badge, Button, Modal, PageLoader } from '../../components/ui';
 import { BaseMap, VenuePin, PersonPin, RouteLine, FitBounds } from '../../components/MapView';
+import { InviteFriend } from '../../components/InviteFriend';
 import { QuickRate } from '../../components/QuickRate';
 import { SosHelp } from '../../components/SosHelp';
 import { TravelPlanner } from '../../components/TravelPlanner';
@@ -56,6 +58,9 @@ export default function LiveShift() {
   const [code, setCode] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [sosOpen, setSosOpen] = useState(false);
+  const [full, setFull] = useState(true); // on a phone the map fills the screen while travelling
+  const [askMap, setAskMap] = useState(false); // right after setting off: this map or Google Maps?
+  const codeRef = useRef<HTMLInputElement>(null);
   const [reason, setReason] = useState('personal');
   const [preview, setPreview] = useState<Preview | null>(null);
   const watchId = useRef<number | null>(null);
@@ -90,6 +95,16 @@ export default function LiveShift() {
   });
 
   const venue = b?.job?.location;
+  const big = full && b?.status === 'on_the_way';
+
+  // the page behind the full-screen map must not scroll
+  useEffect(() => {
+    if (!big || !window.matchMedia('(max-width: 1023px)').matches) return;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [big]);
 
   // stop tracking once the journey is over
   useEffect(() => {
@@ -171,6 +186,8 @@ export default function LiveShift() {
         const how = start ? travelFrom(start) : null;
         const r = await api.post<{ booking: Booking }>(`/bookings/${b.id}/start`, { ...(start || {}), travelMode: how?.id, eta: how?.minutes });
         setB(r.booking);
+        setFull(true);
+        setAskMap(true);
       }
       if (simulate && start) await runSimulation(start);
       else startGps();
@@ -295,12 +312,19 @@ export default function LiveShift() {
   const paidBy = job.endAt + meta.rules.autoCompleteHours * 3600000;
   const upi = user.profile?.upi;
   const autoPay = !!upi && user.profile?.autoPayout !== false;
-  const codeBox = (hint: string) => <CodeBox code={code} setCode={setCode} onFull={checkIn} busy={busy === 'checkin'} hint={hint} focus={b.status === 'arrived'} />;
+  const codeBox = (hint: string) => <CodeBox code={code} setCode={setCode} onFull={checkIn} busy={busy === 'checkin'} hint={hint} focus={b.status === 'arrived'} inputRef={codeRef} />;
   const displayEta = eta ?? b.eta ?? (myPos ? Math.round((roadKm(myPos, venue) / CITY_SPEED) * 60) : null);
   const total = job.pay + (b.bonus || 0);
   const ended = ['cancelled', 'no_show', 'rejected', 'withdrawn'].includes(b.status);
   const minsToStart = Math.round((job.startAt - now) / 60000);
   const employerName = b.employer?.name || 'Employer';
+  // no starting point given, so Google Maps begins from where the phone really is
+  const googleMaps = gmapsDir(null, venue, TRAVEL_MAPS_MODE[b.travelMode || travel || ''] || 'driving');
+  const typeCode = () => {
+    codeRef.current?.focus();
+    setFull(false);
+    setTimeout(() => codeRef.current?.scrollIntoView({ block: 'center' }), 60);
+  };
 
   return (
     <div className="pb-6">
@@ -311,22 +335,87 @@ export default function LiveShift() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         {/* On a phone the map only leads while travelling. Otherwise what to do next comes first. */}
-        <div className={clsx('relative overflow-hidden rounded-3xl border border-line bg-white lg:sticky lg:top-6 lg:order-none lg:h-[calc(100vh-6rem)]', b.status === 'on_the_way' ? 'h-[30vh]' : 'order-last h-[38vh]')}>
-          <BaseMap center={venue} zoom={14} scrollWheel>
-            <VenuePin position={venue} label={employerName} />
-            {route && ['confirmed', 'on_the_way'].includes(b.status) && <RouteLine points={route.points} />}
-            {myPos && <PersonPin position={myPos} name={user.name} me live={mode !== 'off'} eta={b.status === 'on_the_way' && displayEta != null ? `${displayEta} min` : undefined} />}
-            {employerPos && <PersonPin position={employerPos} name={employerName} color="#1F8A5B" live />}
-            <FitBounds points={[venue, myPos, employerPos]} deps={`${b.status}-${route ? 1 : 0}-${employerPos ? 1 : 0}-${mode}`} maxZoom={16} />
-          </BaseMap>
-          {mode !== 'off' && (
-            <div className="absolute left-3 top-3 z-[500] inline-flex items-center gap-2 rounded-full bg-ink/85 px-3 py-1.5 text-xs font-semibold text-white">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-mehendi-400" />
-              {mode === 'sim' ? 'Simulating travel (demo)' : 'Sharing live location'}
-            </div>
+        <div
+          className={clsx(
+            'overflow-hidden border-line bg-white lg:sticky lg:top-6 lg:order-none lg:h-[calc(100vh-6rem)] lg:rounded-3xl lg:border',
+            big ? 'max-lg:fixed max-lg:inset-0 max-lg:z-[1100] max-lg:flex max-lg:flex-col' : clsx('max-lg:rounded-3xl max-lg:border', b.status === 'on_the_way' ? 'max-lg:h-[30vh]' : 'max-lg:order-last max-lg:h-[38vh]'),
           )}
-          {employerPos && (
-            <div className="absolute right-3 top-3 z-[500] rounded-full bg-mehendi-500 px-3 py-1.5 text-xs font-semibold text-white">{employerName} is sharing their location</div>
+        >
+          <div className={clsx('relative h-full', big && 'max-lg:min-h-0 max-lg:flex-1')}>
+            <BaseMap center={venue} zoom={14} scrollWheel>
+              <VenuePin position={venue} label={employerName} />
+              {route && ['confirmed', 'on_the_way'].includes(b.status) && <RouteLine points={route.points} />}
+              {myPos && <PersonPin position={myPos} name={user.name} me live={mode !== 'off'} eta={b.status === 'on_the_way' && displayEta != null ? `${displayEta} min` : undefined} />}
+              {employerPos && <PersonPin position={employerPos} name={employerName} color="#1F8A5B" live />}
+              <FitBounds points={[venue, myPos, employerPos]} deps={`${b.status}-${route ? 1 : 0}-${employerPos ? 1 : 0}-${mode}-${big}`} maxZoom={16} />
+            </BaseMap>
+            {b.status === 'on_the_way' && (
+              <button
+                onClick={() => setFull(!full)}
+                className={clsx('absolute z-[1001] inline-flex min-h-11 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold shadow-lift lg:hidden', big ? 'right-3 top-3' : 'bottom-3 left-3')}
+              >
+                {big ? <Minimize2 className="h-4 w-4" aria-hidden /> : <Maximize2 className="h-4 w-4" aria-hidden />}
+                {big ? 'Smaller map' : 'Full screen'}
+              </button>
+            )}
+            {mode !== 'off' && (
+              <div className="absolute left-3 top-3 z-[500] inline-flex items-center gap-2 rounded-full bg-ink/85 px-3 py-1.5 text-xs font-semibold text-white">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-mehendi-400" />
+                {mode === 'sim' ? 'Simulating travel (demo)' : 'Sharing live location'}
+              </div>
+            )}
+            {employerPos && (
+              <div className={clsx('absolute z-[500] rounded-full bg-mehendi-500 px-3 py-1.5 text-xs font-semibold text-white', big ? 'left-3 top-16 lg:left-auto lg:right-3 lg:top-3' : 'right-3 top-3')}>{employerName} is sharing their location</div>
+            )}
+          </div>
+          {big && (
+            <div className="shrink-0 space-y-3 border-t border-line p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden">
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <div className="text-sm text-slate-600">Arriving in{b.travelMode && TRAVEL_BY[b.travelMode] ? ` (${TRAVEL_BY[b.travelMode]})` : ''}</div>
+                  <div className="num font-display text-3xl font-extrabold leading-tight">{displayEta != null ? `${displayEta} min` : '…'}</div>
+                </div>
+                <div className={clsx('text-right', minsToStart < (displayEta || 0) && 'text-sindoor-600')}>
+                  <div className="text-sm">Shift starts</div>
+                  <div className="num font-display text-xl font-bold leading-tight">{minsToStart > 0 ? `${minsToStart} min` : 'now'}</div>
+                </div>
+              </div>
+              {mode === 'off' && (
+                <Button variant="outline" className="min-h-11 w-full" onClick={startGps}>
+                  Share my live location
+                </Button>
+              )}
+              {askMap ? (
+                <div className="space-y-2">
+                  <h2 className="font-bold">Which map do you want to use?</h2>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button size="lg" className="!px-2" onClick={() => setAskMap(false)}>
+                      Stay on this map
+                    </Button>
+                    <a href={googleMaps} target="_blank" rel="noreferrer" onClick={() => setAskMap(false)} className="inline-flex h-12 items-center justify-center gap-1.5 rounded-xl border border-line px-2 font-bold hover:bg-mist">
+                      Google Maps
+                      <ExternalLink className="h-4 w-4" aria-hidden />
+                    </a>
+                  </div>
+                  <p className="text-xs text-slate-600">Google Maps speaks each turn. Come back here when you reach, to enter the code. {employerName} may not see you move while it is open.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
+                  <Button size="lg" className="whitespace-nowrap !px-2 !text-sm" onClick={typeCode}>
+                    <KeyRound className="h-4 w-4" aria-hidden />
+                    Enter code
+                  </Button>
+                  <a href={googleMaps} target="_blank" rel="noreferrer" className="inline-flex h-12 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-line px-2 text-sm font-bold hover:bg-mist">
+                    Google Maps
+                    <ExternalLink className="h-4 w-4" aria-hidden />
+                  </a>
+                  <button onClick={() => setSosOpen(true)} className="inline-flex h-12 items-center gap-1.5 rounded-xl bg-sindoor-50 px-3 font-bold text-sindoor-600 hover:bg-sindoor-100">
+                    <Siren className="h-5 w-5" aria-hidden />
+                    SOS
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </div>
 
@@ -374,6 +463,8 @@ export default function LiveShift() {
               </Button>
             </section>
           )}
+
+          {!ended && !['checked_in', 'completed'].includes(b.status) && <InviteFriend b={b} onChange={setB} />}
 
           {b.status === 'confirmed' && (
             <section className="space-y-4 rounded-3xl border border-line bg-white p-5">
@@ -435,6 +526,10 @@ export default function LiveShift() {
                 <h2 className="font-bold">When you reach, enter the manager's code</h2>
                 <div className="mt-2">{codeBox(distLeft != null ? `You are ${fmtKm(distLeft)} away. Your arrival is marked by itself when you reach.` : 'Your arrival is marked by itself when you reach.')}</div>
               </div>
+              <a href={googleMaps} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-neel-600 hover:underline">
+                Directions in Google Maps
+                <ExternalLink className="h-4 w-4" aria-hidden />
+              </a>
               {mode === 'off' && (
                 <div className="grid grid-cols-2 gap-2">
                   <Button variant="outline" onClick={startGps}>
@@ -524,6 +619,13 @@ export default function LiveShift() {
           )}
 
           <section className="rounded-3xl border border-line bg-white p-5 text-sm">
+            {workLine(job) && (
+              <div className="mb-4 border-b border-line pb-4">
+                <h2 className="text-base font-bold">What you will do</h2>
+                <p className="mt-1 text-[15px]">{workLine(job)}</p>
+                {job.tasks.length > 0 && job.description && <p className="mt-1 whitespace-pre-line text-slate-600">{job.description}</p>}
+              </div>
+            )}
             <div className="flex items-start gap-2">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
               <span>{job.address}</span>
@@ -609,10 +711,11 @@ function currentPos(maxErrorMeters: number): Promise<LatLng | null> {
   });
 }
 
-function CodeBox({ code, setCode, onFull, busy, hint, focus }: { code: string; setCode: (c: string) => void; onFull: (c: string) => void; busy: boolean; hint: string; focus?: boolean }) {
+function CodeBox({ code, setCode, onFull, busy, hint, focus, inputRef }: { code: string; setCode: (c: string) => void; onFull: (c: string) => void; busy: boolean; hint: string; focus?: boolean; inputRef?: React.Ref<HTMLInputElement> }) {
   return (
     <div>
       <input
+        ref={inputRef}
         className="field num !w-48 text-center text-2xl font-bold tracking-[0.4em]"
         inputMode="numeric"
         maxLength={4}

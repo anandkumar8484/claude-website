@@ -8,6 +8,7 @@ import { useNow, fmtKm } from '../lib/geo';
 import { inr, timeFmt, dayLabel } from '../lib/format';
 import { Button } from './ui';
 import { CategoryIcon } from '../lib/categories';
+import { workLine } from '../lib/work';
 import type { Booking } from '../lib/types';
 
 // The urgent-shift request: same pattern as a ride request popping up for a
@@ -86,6 +87,11 @@ export function OfferModal() {
               <p className="text-sm text-slate-600">{offer.job.employerName}</p>
             </div>
           </div>
+          {workLine(offer.job) && (
+            <p className="text-sm">
+              <span className="font-semibold">Work:</span> {workLine(offer.job)}
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-2 text-sm">
             <div className="rounded-xl bg-mist p-3">
               <div className="flex items-center gap-1 text-slate-500">

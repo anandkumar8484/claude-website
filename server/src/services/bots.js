@@ -12,6 +12,7 @@ import { startJourney, markArrived, checkIn, completeBooking, rateBooking, apply
 import { postMessage } from './chat.js';
 import { statsOf, isPriorityTier } from './reliability.js';
 import { LIVE_STATES, overlapping } from './views.js';
+import { fits, partnerOf, roomFor } from './spots.js';
 
 const journeys = new Map();
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -33,7 +34,7 @@ function busyNow(u) {
 export function ensureBotsNear(center, count, { minKm = 1, maxKm = 6, online = true, exclude = [], freeFor = null } = {}) {
   const city = nearestCity(center).name;
   const pool = db.users
-    .filter((u) => u.isBot && u.role === 'worker' && u.onboarded && !busyNow(u) && !exclude.includes(u.id) && !(freeFor && overlapping(u, freeFor)))
+    .filter((u) => u.isBot && u.role === 'worker' && u.onboarded && !busyNow(u) && !exclude.includes(u.id) && !(freeFor && (overlapping(u, freeFor) || !fits(u, freeFor))))
     .map((u) => ({ u, d: haversineKm(u.location || u.home, center) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, count);
@@ -162,6 +163,22 @@ export function botsApplyToJob(job, n = 4, invited = []) {
       applyToJob(bot, job, pick(notes));
     });
   });
+}
+
+// Demo helper: a simulated friend opens the worker's link and books the other spot
+export function botFriendJoins(b) {
+  const job = getJob(b.jobId);
+  const near = ensureBotsNear(job.location, 12, { minKm: 1, maxKm: 6, freeFor: job, exclude: db.bookings.filter((x) => x.jobId === job.id).map((x) => x.workerId) });
+  for (const bot of near.sort((x, y) => statsOf(y).reliability - statsOf(x).reliability)) {
+    if (roomFor(bot, job, b) <= 0) continue;
+    try {
+      applyToJob(bot, job, '', { friendCode: b.friend?.code });
+      return !!partnerOf(b);
+    } catch {
+      /* this one cannot take the spot, try the next */
+    }
+  }
+  return false;
 }
 
 // --------------------------------------------------------------- employers

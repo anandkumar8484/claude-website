@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, loadDb, resetDb, flush } from './db.js';
-import { seedAll, topUpJobs } from './seed.js';
+import { fillDemoDetails, seedAll, topUpJobs } from './seed.js';
 import { errorHandler } from './http.js';
 import { initRealtime } from './realtime.js';
 import { startScheduler } from './scheduler.js';
@@ -34,6 +34,7 @@ if (!loadDb()) {
   const added = topUpJobs();
   if (added) console.log(`[seed] topped up ${added} future shifts`);
 }
+fillDemoDetails();
 if (args.includes('--seed-only')) {
   flush();
   console.log(`[seed] done: ${db.users.length} users, ${db.jobs.length} shifts`);

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Copy, MessageSquareText, Phone } from 'lucide-react';
 import { toast } from '../store/ui';
 import { timeFmt, validMobile } from '../lib/format';
+import { copyText } from '../lib/share';
 import type { LatLng } from '../lib/types';
 
 interface Fix extends LatLng {
@@ -13,23 +14,6 @@ interface Fix extends LatLng {
 const mapLink = (p: LatLng) => `https://maps.google.com/?q=${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 // iPhones expect "&" before the message text and Android expects "?". An iPad calls itself a Mac.
 const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-
-// The normal clipboard is blocked on pages without https, so fall back to the older way.
-async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const box = document.createElement('textarea');
-    box.value = text;
-    box.style.cssText = 'position:fixed;top:0;opacity:0';
-    document.body.appendChild(box);
-    box.select();
-    const done = document.execCommand('copy');
-    box.remove();
-    return done;
-  }
-}
 
 const near = (m: number) => (m >= 1000 ? `${Math.round(m / 1000)} km` : `${Math.max(5, Math.round(m))} m`);
 

@@ -6,6 +6,7 @@ import { notify } from '../core.js';
 import { haversineKm } from '../geo.js';
 import { isPriorityTier, isSuspended } from './reliability.js';
 import { fmtWhen } from './shifts.js';
+import { fits } from './spots.js';
 
 export function alertWorkersForJob(job) {
   const emp = getUser(job.employerId);
@@ -14,6 +15,7 @@ export function alertWorkersForJob(job) {
   for (const u of db.users) {
     if (u.role !== 'worker' || u.isBot || !u.onboarded || isSuspended(u)) continue;
     if (job.invited?.includes(u.id)) continue; // already asked personally
+    if (!fits(u, job)) continue;
     const a = u.alerts || { enabled: true, categories: [], radiusKm: 15, minPay: 0 };
     if (!a.enabled) continue;
     const cats = a.categories?.length ? a.categories : u.profile?.skills || [];
@@ -28,7 +30,7 @@ export function alertWorkersForJob(job) {
         type: 'job',
         priority: job.urgent ? 'high' : 'normal',
         title: `${early ? 'Early access: ' : ''}₹${job.pay} ${cat?.short || ''} shift, ${dist.toFixed(1)} km away`,
-        body: `${job.title} at ${emp?.business?.name || 'a business'}, ${fmtWhen(job.startAt)}.`,
+        body: `${job.title} at ${emp?.business?.name || 'a business'}, ${fmtWhen(job.startAt)}.${job.tasks?.length ? ` Work: ${job.tasks.slice(0, 3).join(', ').toLowerCase()}.` : ''}`,
         link: `/w/jobs/${job.id}`,
       });
     if (delay) setTimeout(send, delay);

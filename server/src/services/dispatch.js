@@ -15,8 +15,9 @@ import { haversineKm, etaMinutes } from '../geo.js';
 import { matchScore, isSuspended, statsOf } from './reliability.js';
 import { confirmBooking, newBooking, fmtTime } from './shifts.js';
 import { chargeToPlatform, payFromPlatform } from './wallet.js';
-import { jobCounts, LIVE_STATES } from './views.js';
+import { LIVE_STATES } from './views.js';
 import { onBotOffer, startBotJourney } from './bots.js';
+import { genderOf, openSpots, roomFor } from './spots.js';
 
 const timers = new Map();
 const fail = (s, m) => {
@@ -58,7 +59,7 @@ export const latestDispatchFor = (jobId) => [...db.dispatches].reverse().find((d
 
 export function startDispatch(job, { reason = 'urgent', needed = 1, fundedBonus = 0, waiveFee = false, force = [], exclusive = false } = {}) {
   const employer = getUser(job.employerId);
-  needed = Math.min(needed, jobCounts(job).slotsLeft);
+  needed = Math.min(needed, openSpots(job));
   if (needed <= 0) return null;
 
   // 1. standby workers first: zero wait
@@ -139,6 +140,7 @@ function candidates(job, d) {
   const out = [];
   for (const u of db.users) {
     if (u.role !== 'worker' || !u.onboarded || offered.has(u.id) || excluded.has(u.id) || busy.has(u.id) || isSuspended(u)) continue;
+    if ((job.split && !genderOf(u)) || roomFor(u, job) <= 0) continue; // only people the open spot is for
     const forced = d.force?.includes(u.id);
     const applicant = applicants.has(u.id);
     if (!u.online && !applicant && !forced) continue;
@@ -175,6 +177,8 @@ function sendOffer(d, job, c) {
       id: job.id,
       title: job.title,
       category: job.category,
+      tasks: job.tasks || [],
+      description: job.description,
       pay: job.pay,
       startAt: job.startAt,
       endAt: job.endAt,
@@ -288,6 +292,7 @@ export function acceptOffer(dispatchId, worker) {
   if (!o) fail(403, 'This offer was not sent to you.');
   if (o.status !== 'pending' || o.expiresAt < Date.now()) fail(410, 'This offer has expired.');
   const job = getJob(d.jobId);
+  if (roomFor(worker, job) <= 0) fail(409, 'Sorry, this spot was just taken by someone else.');
   let b = db.bookings.find((x) => x.jobId === job.id && x.workerId === worker.id && ['applied', 'standby'].includes(x.status));
   if (!b) b = newBooking(job, worker, { status: 'applied' });
   b.isReplacement = d.reason !== 'urgent';

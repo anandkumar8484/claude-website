@@ -10,6 +10,8 @@ import {
   rejectBooking,
   cancelByWorker,
   cancelByEmployer,
+  comeAlone,
+  inviteFriend,
   startJourney,
   setTravelPlan,
   markArrived,
@@ -20,7 +22,7 @@ import {
   updateWorkerLocation,
 } from '../services/shifts.js';
 import { acceptOffer, declineOffer, getDispatch, dispatchView } from '../services/dispatch.js';
-import { startBotJourney } from '../services/bots.js';
+import { botFriendJoins, startBotJourney } from '../services/bots.js';
 
 const r = Router();
 const fail = (s, m) => {
@@ -88,6 +90,26 @@ r.post('/bookings/:id/cancel', auth, ah((req, res) => {
   const { b, isWorker } = load(req);
   const result = isWorker ? cancelByWorker(b, req.body.reason, req.body.note) : cancelByEmployer(b, req.body.reason || 'Plans changed');
   res.json({ booking: bookingView(b, req.user), result });
+}));
+
+r.post('/bookings/:id/invite', auth, ah((req, res) => {
+  const { b } = load(req, { as: 'worker' });
+  inviteFriend(b);
+  send(res, b, req.user);
+}));
+
+r.post('/bookings/:id/alone', auth, ah((req, res) => {
+  const { b } = load(req, { as: 'worker' });
+  comeAlone(b);
+  send(res, b, req.user);
+}));
+
+// Demo helper: a simulated friend uses the link
+r.post('/bookings/:id/invite/demo', auth, ah((req, res) => {
+  const { b } = load(req, { as: 'worker' });
+  if (!b.friend?.code) fail(409, 'Make the link first.');
+  if (!botFriendJoins(b)) fail(409, 'No simulated friend could take the spot. Try another shift.');
+  send(res, b, req.user);
 }));
 
 r.post('/bookings/:id/start', auth, ah((req, res) => {

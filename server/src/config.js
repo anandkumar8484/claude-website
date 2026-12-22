@@ -4,21 +4,22 @@
 // The client reads the public part of this through GET /api/meta.
 // ---------------------------------------------------------------------------
 
+// `tasks`: what the work usually is, in the worker's words. The business taps the ones that apply.
 export const CATEGORIES = [
-  { id: 'catering', name: 'Catering & Banquet', short: 'Catering', baseHourly: 75, dressCode: 'Black trousers, white shirt, black shoes' },
-  { id: 'event', name: 'Event & Decor Crew', short: 'Events', baseHourly: 80, dressCode: 'Comfortable clothes, closed shoes' },
-  { id: 'retail', name: 'Shop Assistant', short: 'Shops', baseHourly: 60, dressCode: 'Neat casuals' },
-  { id: 'wholesale', name: 'Wholesale & Loading', short: 'Wholesale', baseHourly: 70, dressCode: 'Work clothes, closed shoes' },
-  { id: 'salon', name: 'Barber & Salon Helper', short: 'Salon', baseHourly: 70, dressCode: 'Black t-shirt' },
-  { id: 'mechanic', name: 'Mechanic Helper', short: 'Mechanic', baseHourly: 75, dressCode: 'Work clothes that can get greasy' },
-  { id: 'restaurant', name: 'Restaurant & Kitchen', short: 'Kitchen', baseHourly: 70, dressCode: 'Clean clothes, hair tied, no jewellery' },
-  { id: 'delivery', name: 'Delivery & Runner', short: 'Delivery', baseHourly: 80, dressCode: 'Any, bring your own cycle or bike' },
-  { id: 'warehouse', name: 'Warehouse & Packing', short: 'Packing', baseHourly: 70, dressCode: 'Comfortable clothes' },
-  { id: 'tutor', name: 'Tuition & Teaching', short: 'Tuition', baseHourly: 150, dressCode: 'Formal casuals' },
-  { id: 'office', name: 'Data Entry & Office', short: 'Office', baseHourly: 90, dressCode: 'Formal casuals' },
-  { id: 'promo', name: 'Promotions & Flyers', short: 'Promotions', baseHourly: 75, dressCode: 'Brand t-shirt will be given' },
-  { id: 'cleaning', name: 'Housekeeping & Cleaning', short: 'Cleaning', baseHourly: 65, dressCode: 'Comfortable clothes' },
-  { id: 'valet', name: 'Valet & Parking', short: 'Valet', baseHourly: 80, dressCode: 'Black trousers, white shirt. Valid driving licence' },
+  { id: 'catering', name: 'Catering & Banquet', tasks: ['Serve food and water', 'Refill the buffet', 'Clear plates and tables', 'Set up tables and chairs', 'Welcome guests', 'Help in the kitchen', 'Wash utensils'], short: 'Catering', baseHourly: 75, dressCode: 'Black trousers, white shirt, black shoes' },
+  { id: 'event', name: 'Event & Decor Crew', tasks: ['Put up flowers and lights', 'Set up the stage', 'Carry and lift material', 'Arrange chairs and tables', 'Guide guests', 'Sit at the registration desk', 'Pack up at the end'], short: 'Events', baseHourly: 80, dressCode: 'Comfortable clothes, closed shoes' },
+  { id: 'retail', name: 'Shop Assistant', tasks: ['Help customers', 'Fold and arrange stock', 'Pack items at billing', 'Look after the trial room', 'Bring stock from the store room', 'Keep the shop clean'], short: 'Shops', baseHourly: 60, dressCode: 'Neat casuals' },
+  { id: 'wholesale', name: 'Wholesale & Loading', tasks: ['Load and unload goods', 'Stack sacks and boxes', 'Pick items for orders', 'Pack orders', 'Count and write down stock'], short: 'Wholesale', baseHourly: 70, dressCode: 'Work clothes, closed shoes' },
+  { id: 'salon', name: 'Barber & Salon Helper', tasks: ['Wash hair', 'Sweep and clean', 'Look after the waiting list', 'Hand tools to the barber', 'Wash and fold towels', 'Answer the phone'], short: 'Salon', baseHourly: 70, dressCode: 'Black t-shirt' },
+  { id: 'mechanic', name: 'Mechanic Helper', tasks: ['Help with oil changes', 'Wash bikes and cars', 'Hand tools to the mechanic', 'Remove and fit tyres', 'Clean the workshop'], short: 'Mechanic', baseHourly: 75, dressCode: 'Work clothes that can get greasy' },
+  { id: 'restaurant', name: 'Restaurant & Kitchen', tasks: ['Chop vegetables', 'Wash utensils', 'Take orders', 'Serve food', 'Clear and wipe tables', 'Pack parcel orders'], short: 'Kitchen', baseHourly: 70, dressCode: 'Clean clothes, hair tied, no jewellery' },
+  { id: 'delivery', name: 'Delivery & Runner', tasks: ['Pick up parcels', 'Deliver to homes and shops nearby', 'Collect cash or a signature', 'Sort parcels by area'], short: 'Delivery', baseHourly: 80, dressCode: 'Any, bring your own cycle or bike' },
+  { id: 'warehouse', name: 'Warehouse & Packing', tasks: ['Pack items in boxes', 'Stick labels', 'Sort parcels', 'Count stock', 'Load and unload boxes'], short: 'Packing', baseHourly: 70, dressCode: 'Comfortable clothes' },
+  { id: 'tutor', name: 'Tuition & Teaching', tasks: ['Teach a lesson', 'Help with homework', 'Practise speaking', 'Check notebooks', 'Take a short test'], short: 'Tuition', baseHourly: 150, dressCode: 'Formal casuals' },
+  { id: 'office', name: 'Data Entry & Office', tasks: ['Type forms into Excel', 'Check entries for mistakes', 'File papers', 'Make phone calls', 'Receive visitors'], short: 'Office', baseHourly: 90, dressCode: 'Formal casuals' },
+  { id: 'promo', name: 'Promotions & Flyers', tasks: ['Hand out flyers', 'Talk to shoppers', 'Offer samples', 'Set up the stall', 'Note down phone numbers'], short: 'Promotions', baseHourly: 75, dressCode: 'Brand t-shirt will be given' },
+  { id: 'cleaning', name: 'Housekeeping & Cleaning', tasks: ['Sweep and mop floors', 'Stack chairs and tables', 'Collect rubbish', 'Clean washrooms', 'Wash plates and glasses'], short: 'Cleaning', baseHourly: 65, dressCode: 'Comfortable clothes' },
+  { id: 'valet', name: 'Valet & Parking', tasks: ['Park guests’ cars', 'Bring cars back', 'Give and collect tokens', 'Guide cars at the gate'], short: 'Valet', baseHourly: 80, dressCode: 'Black trousers, white shirt. Valid driving licence' },
 ];
 
 // tier 1 = metro (higher wages), tier 2 = large city
@@ -105,6 +106,8 @@ export const RULES = {
   instantPayoutFee: 5, // only on extra withdrawals the worker makes by hand; shift pay is sent free
   // One-tap booking: ID checked and at least this reliable. New workers start at 90.
   instantBook: { minReliability: 70 },
+  // Coming as a pair: only on shifts with this many spots, and the friend's spot is kept this long
+  friends: { minSlots: 3, holdMinutes: 30, noHoldMinutes: 60 },
   undoMinutes: 10, // a one-tap booking can be undone free for this long, in case of a wrong tap
   checkInOpensHours: 3, // how early the venue code can be used
   codeTries: 5, // wrong check-in codes before a short wait
