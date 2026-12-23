@@ -58,11 +58,11 @@ export default function MyShifts() {
           }
         />
       ) : (
-        <ul className="space-y-3">
+        <ul className="space-y-3 max-md:space-y-2">
           {shown.map((b) =>
             b.job ? (
               <li key={b.id}>
-                <Link to={['applied', 'standby', 'rejected', 'withdrawn'].includes(b.status) ? `/w/jobs/${b.jobId}` : `/w/shifts/${b.id}`} className="flex items-center gap-4 rounded-2xl border border-line bg-white p-4 transition hover:border-neel-300">
+                <Link to={['applied', 'standby', 'rejected', 'withdrawn'].includes(b.status) ? `/w/jobs/${b.jobId}` : `/w/shifts/${b.id}`} className="flex items-center gap-4 sheet rounded-2xl border border-line bg-white p-4 transition hover:border-neel-300">
                   <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-neel-50 text-neel-600">
                     <CategoryIcon id={b.job.category} className="h-5 w-5" />
                   </div>

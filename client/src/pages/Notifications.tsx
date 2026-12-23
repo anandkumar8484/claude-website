@@ -63,7 +63,7 @@ export default function Notifications() {
       {list.length === 0 ? (
         <Empty icon={<Bell className="h-8 w-8" />} title="No alerts yet" body="New shifts near you, confirmations and payments show up here." />
       ) : (
-        <ul className="overflow-hidden rounded-3xl border border-line bg-white">
+        <ul className="overflow-hidden sheet-flush rounded-3xl border border-line bg-white">
           {list.map((n) => {
             const Icon = ICON[n.type] || Bell;
             return (

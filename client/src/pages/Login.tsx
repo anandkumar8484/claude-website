@@ -108,7 +108,7 @@ export default function Login() {
   }, [step]);
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
+    <div className="grid min-h-screen grid-cols-1 lg:grid-cols-[1fr_1.1fr]">
       {/* as tall as the screen and fixed beside the form, so the line is always in view */}
       <aside className="hidden overflow-hidden bg-neel-800 p-10 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
         <Link to="/" aria-label="ShiftSathi home">
@@ -256,7 +256,7 @@ export default function Login() {
           <div className="mt-10 border-t border-line pt-6">
             <h2 className="text-sm font-bold">Explore with a demo account</h2>
             <p className="mt-1 text-sm text-slate-600">Open the worker in one tab and the business in another to chat, call and track each other live.</p>
-            <div className="mt-4 grid gap-2">
+            <div className="mt-4 grid grid-cols-1 gap-2">
               <DemoButton icon={<GraduationCap className="h-5 w-5" />} title="Rahul, college student" body="Worker in Delhi, Silver tier, 14 shifts done" onClick={() => demo('worker')} loading={busy === 'worker'} />
               <DemoButton icon={<Briefcase className="h-5 w-5" />} title="Royal Palace Banquet" body="Banquet hall in Rajouri Garden, Delhi, Pro plan" onClick={() => demo('employer')} loading={busy === 'employer'} />
               <DemoButton icon={<Radar className="h-5 w-5" />} title="Ops control room" body="Live map, revenue and events across all cities" onClick={() => demo('admin')} loading={busy === 'admin'} />

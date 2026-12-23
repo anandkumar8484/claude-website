@@ -120,7 +120,7 @@ export function PageLoader() {
 
 export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-dashed border-line bg-white/60 px-6 py-10 text-center">
+    <div className="flex flex-col items-center sheet rounded-2xl border border-dashed border-line bg-white/60 px-6 py-10 text-center">
       {icon && <div className="mb-3 text-neel-400">{icon}</div>}
       <h3 className="text-lg font-semibold">{title}</h3>
       {body && <p className="mt-1 max-w-sm text-sm text-slate-600">{body}</p>}

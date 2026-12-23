@@ -80,7 +80,7 @@ export default function Dashboard() {
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="tiles grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Open spots to fill" value={stats.openSlots} hint={`across ${stats.activeShifts} active shifts`} />
         <Stat label="Applicants waiting" value={stats.pendingApplicants} hint="Review and confirm" />
         <Stat label="Workers confirmed" value={stats.confirmedUpcoming} hint={`${stats.hired} shifts completed so far`} />
@@ -88,7 +88,7 @@ export default function Dashboard() {
       </div>
 
       {user.wallet.balance < LOW_WALLET && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-haldi-50 p-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 sheet rounded-2xl bg-haldi-50 p-4">
           <Wallet className="h-5 w-5 shrink-0 text-haldi-600" aria-hidden />
           <p className="min-w-0 flex-1 basis-56 text-sm">
             <span className="font-bold">{user.wallet.balance > 0 ? `Your wallet has ${inr(user.wallet.balance)} left.` : 'Your wallet is empty.'}</span> Please add money for your next shift, so workers can book it.
@@ -100,7 +100,7 @@ export default function Dashboard() {
       )}
 
       {stats.atRisk > 0 && (
-        <div className="flex items-start gap-3 rounded-2xl border border-sindoor-100 bg-sindoor-50 p-4 text-sindoor-600">
+        <div className="flex items-start gap-3 sheet rounded-2xl border border-sindoor-100 bg-sindoor-50 p-4 text-sindoor-600">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
           <p className="text-sm">
             <span className="font-bold">{stats.atRisk} worker{stats.atRisk > 1 ? 's are' : ' is'} at risk of arriving late.</span> Open the shift to message them, or start an urgent replacement search.
@@ -109,7 +109,7 @@ export default function Dashboard() {
       )}
 
       {stats.live.length > 0 && (
-        <section className="rounded-3xl border border-line bg-white p-5">
+        <section className="sheet rounded-3xl border border-line bg-white p-5">
           <h2 className="flex items-center gap-2 text-lg font-bold">
             <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-mehendi-500" />
             Live now
@@ -158,12 +158,12 @@ export default function Dashboard() {
             }
           />
         ) : (
-          <ul className="space-y-3">
+          <ul className="space-y-3 max-md:space-y-2">
             {list.map((j) => {
               const filled = Math.min(j.slots, j.confirmed);
               return (
-                <li key={j.id} className={clsx(tab === 'past' && 'flex flex-col gap-2 sm:flex-row sm:items-center')}>
-                  <Link to={`/e/jobs/${j.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-4 rounded-2xl border border-line bg-white p-4 transition hover:border-neel-300 sm:flex-nowrap">
+                <li key={j.id} className={clsx(tab === 'past' && 'flex flex-col gap-2 md:flex-row md:items-center')}>
+                  <Link to={`/e/jobs/${j.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-4 sheet rounded-2xl border border-line bg-white p-4 transition hover:border-neel-300 sm:flex-nowrap">
                     <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-neel-50 text-neel-600">
                       <CategoryIcon id={j.category} className="h-5 w-5" />
                     </div>
@@ -212,7 +212,7 @@ export default function Dashboard() {
         )}
       </section>
 
-      <details className="rounded-2xl border border-dashed border-neel-200 bg-white p-4">
+      <details className="sheet rounded-2xl border border-dashed border-neel-200 bg-white p-4">
         <summary className="flex cursor-pointer list-none items-center gap-2 font-bold text-neel-700">
           <FlaskConical className="h-5 w-5" />
           Demo controls: see the safety net in action

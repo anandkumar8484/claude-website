@@ -45,7 +45,7 @@ export function PublicNav({ dark }: { dark?: boolean }) {
   const user = useAuth((s) => s.user);
   return (
     <header className={dark ? 'text-white' : ''}>
-      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-5 py-4 md:px-8">
+      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-4 py-4 md:px-8">
         <Link to="/" aria-label="ShiftSathi home">
           <Logo light={dark} />
         </Link>
@@ -79,7 +79,7 @@ export function PublicFooter() {
   const start = useStart();
   return (
     <footer className="border-t border-line bg-white">
-      <div className="mx-auto grid max-w-[1200px] gap-8 px-5 py-10 md:grid-cols-[1.2fr_2fr] md:px-8">
+      <div className="mx-auto grid max-w-[1200px] gap-8 px-4 py-10 md:grid-cols-[1.2fr_2fr] md:px-8">
         <div>
           <Logo />
           <p className="mt-3 max-w-xs text-sm text-slate-600">Part-time shifts for students and workers across India. Workers keep every rupee of their wages.</p>
@@ -159,7 +159,7 @@ export default function Landing() {
     <div className="bg-mist">
       <section className="relative overflow-hidden bg-neel-800 pb-16 text-white md:pb-24">
         <PublicNav dark />
-        <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-5 pt-8 md:px-8 md:pt-14 lg:grid-cols-[1.1fr_1fr]">
+        <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-4 pt-8 md:px-8 md:pt-14 lg:grid-cols-[1.1fr_1fr]">
           <div>
             <h1 className="font-display text-[44px] font-extrabold leading-[1.02] tracking-[-0.03em] sm:text-6xl lg:text-[76px]">
               Book a shift in one tap. Full wage the same night.
@@ -215,7 +215,7 @@ export default function Landing() {
 
       {stats && (
         <section className="border-b border-line bg-white">
-          <div className="mx-auto grid max-w-[1200px] grid-cols-2 gap-6 px-5 py-8 md:grid-cols-4 md:px-8">
+          <div className="mx-auto grid max-w-[1200px] grid-cols-2 gap-6 px-4 py-8 md:grid-cols-4 md:px-8">
             {[
               ['Workers', stats.workers.toLocaleString('en-IN')],
               ['Businesses hiring', stats.employers.toLocaleString('en-IN')],
@@ -223,7 +223,7 @@ export default function Landing() {
               ['Paid to workers', inr(stats.paidOut)],
             ].map(([k, v]) => (
               <div key={k}>
-                <div className="num font-display text-3xl font-extrabold">{v}</div>
+                <div className="num font-display text-2xl font-extrabold min-[360px]:text-3xl">{v}</div>
                 <div className="text-sm text-slate-600">{k}</div>
               </div>
             ))}
@@ -231,13 +231,13 @@ export default function Landing() {
         </section>
       )}
 
-      <section className="mx-auto max-w-[1200px] px-5 py-16 md:px-8 md:py-24">
+      <section className="mx-auto max-w-[1200px] px-4 py-16 md:px-8 md:py-24">
         <h2 className="max-w-2xl text-4xl font-extrabold leading-tight md:text-5xl">One app for both sides of a shift</h2>
         <p className="mt-4 max-w-2xl text-lg text-slate-600">
           The same way Rapido has riders and captains, ShiftSathi has job seekers and job makers. Each side gets its own app, built around what they worry about.
         </p>
-        <div className="mt-10 grid gap-6 lg:grid-cols-2">
-          <div id="workers" className="scroll-mt-4 rounded-3xl bg-white p-6 md:p-7">
+        <div className="mt-10 grid gap-6 max-md:gap-0 lg:grid-cols-2">
+          <div id="workers" className="scroll-mt-4 sheet rounded-3xl bg-white p-6 md:p-7">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
               <h3 className="text-2xl font-bold lg:text-[22px]">For students and job seekers</h3>
               <Link to={start.find} className="inline-flex h-11 items-center rounded-xl bg-neel-600 px-5 font-bold text-white hover:bg-neel-700">
@@ -258,7 +258,7 @@ export default function Landing() {
               ))}
             </ul>
           </div>
-          <div id="business" className="scroll-mt-4 rounded-3xl bg-neel-600 p-6 text-white md:p-7">
+          <div id="business" className="scroll-mt-4 sheet rounded-3xl bg-neel-600 p-6 text-white md:p-7">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
               <h3 className="text-2xl font-bold lg:text-[22px]">For halls, shops and garages</h3>
               <Link to={start.post} className="inline-flex h-11 items-center rounded-xl bg-haldi-400 px-5 font-bold text-ink hover:bg-haldi-300">
@@ -294,7 +294,7 @@ export default function Landing() {
       </section>
 
       <section className="bg-white py-16 md:py-24">
-        <div className="mx-auto max-w-[1200px] px-5 md:px-8">
+        <div className="mx-auto max-w-[1200px] px-4 md:px-8">
           <h2 className="max-w-2xl text-4xl font-extrabold leading-tight md:text-5xl">How a shift works</h2>
           <p className="mt-4 max-w-2xl text-lg text-slate-600">Three steps on each side, from finding the shift to the money.</p>
           <div className="mt-10 space-y-10">
@@ -316,7 +316,7 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="mx-auto grid max-w-[1200px] items-center gap-12 px-5 py-16 md:px-8 md:py-24 lg:grid-cols-2">
+      <section className="mx-auto grid max-w-[1200px] items-center gap-12 px-4 py-16 md:px-8 md:py-24 lg:grid-cols-2">
         <div>
           <h2 className="text-4xl font-extrabold leading-tight md:text-5xl">When someone drops out an hour before the wedding</h2>
           <p className="mt-4 text-lg text-slate-600">This is the problem catering contractors lose sleep over. ShiftSathi handles it the way Uber re-dispatches a cancelled ride.</p>
@@ -342,16 +342,16 @@ export default function Landing() {
       </section>
 
       <section className="bg-white py-16 md:py-24">
-        <div className="mx-auto max-w-[1200px] px-5 md:px-8">
+        <div className="mx-auto max-w-[1200px] px-4 md:px-8">
           <h2 className="max-w-3xl text-4xl font-extrabold leading-tight md:text-5xl">Fair rules, shown before anyone commits</h2>
           <p className="mt-4 max-w-2xl text-lg text-slate-600">Reliability is the product. Workers see exactly what a cancellation costs before they confirm it, and businesses pay workers when they cancel late too.</p>
           <div className="mt-10 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-            <div className="overflow-x-auto rounded-2xl border border-line">
+            <div className="overflow-x-auto sheet-flush rounded-2xl border border-line">
               <table className="w-full min-w-[520px] text-left text-sm">
-                <caption className="px-5 pt-4 text-left font-bold">If a worker cancels a confirmed shift</caption>
+                <caption className="px-4 md:px-5 pt-4 text-left font-bold">If a worker cancels a confirmed shift</caption>
                 <thead className="text-slate-500">
                   <tr className="border-b border-line">
-                    <th className="px-5 py-3 font-semibold">Notice given</th>
+                    <th className="px-4 md:px-5 py-3 font-semibold">Notice given</th>
                     <th className="px-3 py-3 font-semibold">Fine</th>
                     <th className="px-3 py-3 font-semibold">Reliability</th>
                     <th className="px-3 py-3 font-semibold">Strike</th>
@@ -360,7 +360,7 @@ export default function Landing() {
                 <tbody>
                   {meta?.rules.cancellation.map((r) => (
                     <tr key={r.id} className="border-b border-line last:border-0">
-                      <td className="px-5 py-3 font-medium">{r.label}</td>
+                      <td className="px-4 md:px-5 py-3 font-medium">{r.label}</td>
                       <td className="num px-3 py-3">{r.fine ? inr(r.fine) : 'None'}</td>
                       <td className="num px-3 py-3">{r.reliability || 'No change'}</td>
                       <td className="px-3 py-3">{r.strike ? <Badge tone="red">Yes</Badge> : 'No'}</td>
@@ -368,7 +368,7 @@ export default function Landing() {
                   ))}
                   {meta && (
                     <tr className="bg-sindoor-50/60">
-                      <td className="px-5 py-3 font-semibold text-sindoor-600">No-show (did not come, no message)</td>
+                      <td className="px-4 md:px-5 py-3 font-semibold text-sindoor-600">No-show (did not come, no message)</td>
                       <td className="num px-3 py-3 font-semibold">{inr(meta.rules.noShow.fine)}</td>
                       <td className="num px-3 py-3 font-semibold">{meta.rules.noShow.reliability}</td>
                       <td className="px-3 py-3">
@@ -379,12 +379,12 @@ export default function Landing() {
                 </tbody>
               </table>
               {meta && (
-                <p className="border-t border-line px-5 py-3 text-sm text-slate-600">
+                <p className="border-t border-line px-4 md:px-5 py-3 text-sm text-slate-600">
                   {meta.rules.strikesToSuspend} strikes in {meta.rules.strikeWindowDays} days pause the account for {meta.rules.suspensionDays} days. One genuine emergency a month is forgiven. Businesses that cancel within {meta.rules.employerCancel.noticeHours} hours pay the worker {inr(meta.rules.employerCancel.compensation)} or more: {pct(meta.rules.employerCancel.onTheWay)} of the wage if they are on the way, {pct(meta.rules.employerCancel.arrived)} if they have arrived.
                 </p>
               )}
             </div>
-            <div className="rounded-2xl border border-line p-5">
+            <div className="sheet rounded-2xl border border-line p-5">
               <h3 className="font-bold">Tiers reward reliability</h3>
               <ul className="mt-4 space-y-4">
                 {meta?.tiers.map((t) => (
@@ -402,13 +402,13 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-[1200px] px-5 py-16 md:px-8 md:py-24">
+      <section className="mx-auto max-w-[1200px] px-4 py-16 md:px-8 md:py-24">
         <h2 className="text-4xl font-extrabold leading-tight md:text-5xl">Pricing for businesses</h2>
         <p className="mt-4 max-w-2xl text-lg text-slate-600">Workers never pay to find work. Businesses pay a small service fee on wages, lower on monthly plans.</p>
-        <div className="mt-10 grid gap-5 md:grid-cols-3">
+        <div className="mt-10 grid gap-5 max-md:gap-0 md:grid-cols-3">
           {meta &&
             Object.values(meta.plans).map((p) => (
-              <div key={p.id} className={p.id === 'pro' ? 'rounded-3xl bg-neel-600 p-6 text-white' : 'rounded-3xl border border-line bg-white p-6'}>
+              <div key={p.id} className={p.id === 'pro' ? 'sheet rounded-3xl bg-neel-600 p-6 text-white' : 'sheet rounded-3xl border border-line bg-white p-6'}>
                 <div className="flex items-center justify-between">
                   <h3 className="text-xl font-bold">{p.name}</h3>
                   {p.id === 'pro' && <span className="rounded-full bg-haldi-400 px-2.5 py-0.5 text-xs font-bold text-ink">Most banquet halls pick this</span>}
@@ -431,7 +431,7 @@ export default function Landing() {
       </section>
 
       <section className="bg-neel-800 text-white">
-        <div className="mx-auto grid max-w-[1200px] items-center gap-8 px-5 py-14 md:grid-cols-[1.4fr_1fr] md:px-8">
+        <div className="mx-auto grid max-w-[1200px] items-center gap-8 px-4 py-14 md:grid-cols-[1.4fr_1fr] md:px-8">
           <div>
             <h2 className="text-3xl font-extrabold md:text-4xl">How Zomato, Swiggy, Uber and Rapido actually work</h2>
             <p className="mt-3 max-w-xl text-neel-100">The dispatch, pricing, rating and money systems behind India’s biggest gig platforms, and which parts ShiftSathi borrows.</p>
@@ -461,7 +461,7 @@ function DispatchIllustration() {
   ];
   const color = { declined: '#94A3B8', pending: '#F2B705', accepted: '#1F8A5B', idle: '#C7C9D9' } as Record<string, string>;
   return (
-    <figure className="rounded-3xl bg-white p-6">
+    <figure className="sheet rounded-3xl bg-white p-6">
       <svg viewBox="0 0 400 400" className="mx-auto w-full max-w-[420px]" role="img" aria-label="Search rings expanding from the venue to find a replacement worker">
         {[180, 135, 90, 45].map((r, i) => (
           <circle key={r} cx="200" cy="200" r={r} fill={i === 1 ? 'rgba(217,59,48,0.05)' : 'none'} stroke={i === 1 ? '#D93B30' : '#B6B2E6'} strokeWidth={i === 1 ? 2 : 1} strokeDasharray={i === 1 ? undefined : '4 6'} />

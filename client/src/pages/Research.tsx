@@ -144,7 +144,7 @@ export default function Research() {
     <div className="bg-mist">
       <div className="bg-neel-800 pb-14 text-white">
         <PublicNav dark />
-        <div className="mx-auto max-w-[1200px] px-5 pt-8 md:px-8 md:pt-14">
+        <div className="mx-auto max-w-[1200px] px-4 pt-8 md:px-8 md:pt-14">
           <h1 className="max-w-4xl font-display text-4xl font-extrabold leading-[1.05] tracking-tight md:text-6xl">How Zomato, Swiggy, Uber and Rapido run their marketplaces</h1>
           <p className="mt-5 max-w-2xl text-lg text-neel-100">
             Each of them is a two-sided (or three-sided) marketplace: they do not cook, drive or own the bikes. They match demand with supply, set the price, build trust and move the money. Here is how each piece works, and what a part-time jobs platform should borrow.
@@ -152,7 +152,7 @@ export default function Research() {
         </div>
       </div>
 
-      <div className="mx-auto grid max-w-[1200px] gap-10 px-5 py-12 md:px-8 lg:grid-cols-[220px_1fr]">
+      <div className="mx-auto grid max-w-[1200px] gap-10 px-4 py-12 md:px-8 lg:grid-cols-[220px_1fr]">
         <nav className="hidden lg:block" aria-label="On this page">
           <div className="sticky top-6 space-y-1 text-sm">
             {[
@@ -177,12 +177,12 @@ export default function Research() {
             <p className="mt-3 max-w-[68ch] text-[17px] leading-relaxed text-slate-700">
               Every platform here solves the same four problems. Get both sides to join, match them fast, make each trust the other, and take a small cut of the money as it moves. The company that solves these fastest in a neighbourhood wins that neighbourhood, because more supply means faster matches, which brings more demand, which brings more supply.
             </p>
-            <div className="mt-8 grid items-stretch gap-3 md:grid-cols-[1fr_1.4fr_1fr]">
-              <div className="rounded-2xl bg-white p-5">
+            <div className="mt-8 grid items-stretch gap-3 max-md:gap-0 md:grid-cols-[1fr_1.4fr_1fr]">
+              <div className="sheet rounded-2xl bg-white p-5">
                 <div className="font-display text-lg font-bold">Demand side</div>
                 <p className="mt-1 text-sm text-slate-600">Customers, riders, or for us: banquet halls, shops, garages that need staff.</p>
               </div>
-              <div className="rounded-2xl bg-neel-600 p-5 text-white">
+              <div className="sheet rounded-2xl bg-neel-600 p-5 text-white">
                 <div className="font-display text-lg font-bold">The platform</div>
                 <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-neel-100">
                   <li>Matching and dispatch</li>
@@ -193,7 +193,7 @@ export default function Research() {
                   <li>Chat, calls, support</li>
                 </ul>
               </div>
-              <div className="rounded-2xl bg-white p-5">
+              <div className="sheet rounded-2xl bg-white p-5">
                 <div className="font-display text-lg font-bold">Supply side</div>
                 <p className="mt-1 text-sm text-slate-600">Drivers, captains, delivery partners, or for us: students and part-time workers.</p>
               </div>
@@ -204,7 +204,7 @@ export default function Research() {
             <section key={c.id} id={c.id} className="scroll-mt-6">
               <h2 className="text-3xl font-extrabold">{c.name}</h2>
               <p className="mt-2 text-lg text-slate-700">{c.connects}</p>
-              <p className="mt-4 rounded-2xl border-l-4 border-haldi-400 bg-white px-5 py-4 font-medium">{c.fact}</p>
+              <p className="sheet mt-4 rounded-2xl border-l-4 border-haldi-400 bg-white px-5 py-4 font-medium">{c.fact}</p>
               <div className="mt-6 grid gap-6 md:grid-cols-2">
                 <div>
                   <h3 className="text-lg font-bold">How it works behind the app</h3>
@@ -239,21 +239,21 @@ export default function Research() {
           <section id="playbook" className="scroll-mt-6">
             <h2 className="text-3xl font-extrabold">The shared playbook, and how ShiftSathi uses it</h2>
             <p className="mt-3 max-w-[68ch] text-[17px] text-slate-700">Every mechanism below is built into this prototype. Try them from the demo accounts.</p>
-            <div className="mt-6 overflow-x-auto rounded-2xl border border-line bg-white">
+            <div className="mt-6 overflow-x-auto sheet-flush rounded-2xl border border-line bg-white">
               <table className="w-full min-w-[720px] text-left text-sm">
                 <thead className="border-b border-line text-slate-500">
                   <tr>
-                    <th className="px-5 py-3 font-semibold">Mechanism</th>
+                    <th className="px-4 md:px-5 py-3 font-semibold">Mechanism</th>
                     <th className="px-4 py-3 font-semibold">Who uses it</th>
-                    <th className="px-5 py-3 font-semibold">In ShiftSathi</th>
+                    <th className="px-4 md:px-5 py-3 font-semibold">In ShiftSathi</th>
                   </tr>
                 </thead>
                 <tbody>
                   {PLAYBOOK.map(([m, who, us]) => (
                     <tr key={m} className="border-b border-line align-top last:border-0">
-                      <td className="px-5 py-3 font-semibold">{m}</td>
+                      <td className="px-4 md:px-5 py-3 font-semibold">{m}</td>
                       <td className="px-4 py-3 text-slate-600">{who}</td>
-                      <td className="px-5 py-3 text-slate-700">{us}</td>
+                      <td className="px-4 md:px-5 py-3 text-slate-700">{us}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -266,7 +266,7 @@ export default function Research() {
             <p className="mt-3 max-w-[68ch] text-[17px] leading-relaxed text-slate-700">
               Today, students who do catering usually get work through a contractor who keeps a cut. Posted catering helper jobs often pay ₹300 to ₹400 for a long day. ShiftSathi takes the Rapido lesson: the worker keeps 100% of the wage, and the business pays a transparent fee for a reliable, tracked, insured shift.
             </p>
-            <div className="mt-6 grid gap-4 md:grid-cols-2">
+            <div className="mt-6 grid gap-4 max-md:gap-0 md:grid-cols-2">
               {[
                 ['Service fee on wages', '12% on Starter, 8% on Pro, 5% on Business. Charged to the business when the shift closes.'],
                 ['Employer subscriptions', 'Pro ₹499 and Business ₹1,999 a month, for more posts, lower fees and free urgent fills.'],
@@ -275,14 +275,14 @@ export default function Research() {
                 ['Instant withdrawal fee', 'Shift pay lands in the wallet. Sending it to UPI costs ₹5 to get it at once, or nothing the next day. Always free for Platinum.'],
                 ['Next: services on top', 'Background checks, uniforms and kits for caterers, micro-insurance per shift, training certificates and bulk contracts with banquet chains.'],
               ].map(([t, b]) => (
-                <div key={t} className="rounded-2xl bg-white p-5">
+                <div key={t} className="sheet rounded-2xl bg-white p-5">
                   <div className="font-bold">{t}</div>
                   <p className="mt-1 text-[15px] text-slate-600">{b}</p>
                 </div>
               ))}
             </div>
 
-            <div className="mt-8 rounded-3xl border border-line bg-white p-6">
+            <div className="mt-8 sheet rounded-3xl border border-line bg-white p-6">
               <h3 className="text-xl font-bold">Unit economics for one banquet hall in wedding season</h3>
               <div className="mt-5 grid gap-5 md:grid-cols-4">
                 <Slider label="Events this month" value={events} min={1} max={30} onChange={setEvents} />

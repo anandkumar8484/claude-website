@@ -46,8 +46,8 @@ export default function EmployerWallet() {
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-extrabold">Wallet and plans</h1>
-      <div className="grid gap-4 md:grid-cols-2">
-        <section className="rounded-3xl bg-neel-600 p-6 text-white">
+      <div className="grid gap-4 max-md:gap-0 md:grid-cols-2">
+        <section className="sheet rounded-3xl bg-neel-600 p-6 text-white">
           <div className="text-sm text-neel-100">Available balance</div>
           <div className="num mt-1 font-display text-5xl font-extrabold">{inr(Math.max(0, data.wallet.balance))}</div>
           {data.wallet.balance < 0 && <p className="mt-1 text-sm text-neel-100">{inr(-data.wallet.balance)} is due from an earlier shift. It is cleared when you add money.</p>}
@@ -56,7 +56,7 @@ export default function EmployerWallet() {
           </Button>
           <p className="mt-2 text-center text-sm text-neel-100">UPI, card or net banking</p>
         </section>
-        <section className="rounded-3xl border border-line bg-white p-6">
+        <section className="sheet rounded-3xl border border-line bg-white p-6">
           <div className="flex items-center gap-2 text-sm text-slate-600">
             <Lock className="h-4 w-4" />
             Held for booked workers
@@ -70,11 +70,11 @@ export default function EmployerWallet() {
 
       <section>
         <h2 className="mb-3 text-lg font-bold">Plans</h2>
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 max-md:gap-0 md:grid-cols-3">
           {Object.values(meta.plans).map((p) => {
             const on = p.id === current;
             return (
-              <article key={p.id} className={clsx('flex flex-col rounded-3xl border bg-white p-5', on ? 'border-neel-500 ring-2 ring-neel-100' : 'border-line')}>
+              <article key={p.id} className={clsx('flex flex-col sheet rounded-3xl border bg-white p-5', on ? 'border-neel-500 ring-2 ring-neel-100' : 'border-line')}>
                 <div className="flex items-baseline justify-between">
                   <h3 className="text-xl font-bold">{p.name}</h3>
                   {on && <span className="text-sm font-semibold text-neel-600">Current plan</span>}
@@ -103,7 +103,7 @@ export default function EmployerWallet() {
         <p className="mt-2 text-xs text-slate-500">Plan charges come from your wallet balance. This is a demo, no real money is involved.</p>
       </section>
 
-      <section className="rounded-3xl border border-line bg-white p-6">
+      <section className="sheet rounded-3xl border border-line bg-white p-6">
         <h2 className="font-bold">Transactions</h2>
         <TxnList txns={data.transactions} />
       </section>

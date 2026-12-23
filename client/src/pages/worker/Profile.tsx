@@ -71,8 +71,8 @@ export default function WorkerProfile() {
   const tiers = [...meta.tiers].reverse();
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      <section className="flex items-start gap-4 rounded-3xl border border-line bg-white p-5 sm:items-center sm:gap-5 sm:p-6">
+    <div className="-mt-2 space-y-4 md:mt-0 sm:space-y-6">
+      <section className="flex items-start gap-4 sheet rounded-3xl border border-line bg-white p-5 sm:items-center sm:gap-5 sm:p-6">
         <Avatar name={user.name} size={64} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -109,14 +109,14 @@ export default function WorkerProfile() {
         </Button>
       </section>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
+      <div className="tiles grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
         <Stat label="Shifts done" value={String(user.completed ?? 0)} />
         <Stat label="On time" value={user.onTimeRate != null ? `${user.onTimeRate}%` : 'New'} />
         <Stat label="Earned" value={inr(t?.earned)} />
         <Stat label="Strikes" value={`${t?.strikes ?? 0} of ${t?.strikeLimit ?? 3}`} warn={!!t?.strikes} />
       </div>
 
-      <section className="rounded-3xl border border-line bg-white p-5 sm:p-6">
+      <section className="sheet rounded-3xl border border-line bg-white p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h2 className="text-lg font-bold">Your trust score</h2>
           <span className="text-sm text-slate-600">Better scores get more work and first pick of shifts</span>
@@ -156,7 +156,7 @@ export default function WorkerProfile() {
         </ol>
       </section>
 
-      <section className="rounded-3xl border border-line bg-white p-5 sm:p-6">
+      <section className="sheet rounded-3xl border border-line bg-white p-5 sm:p-6">
         <h2 className="flex items-center gap-2 text-lg font-bold">
           <ShieldAlert className="h-5 w-5 text-sindoor-500" />
           Penalties
@@ -184,7 +184,7 @@ export default function WorkerProfile() {
         </p>
       </section>
 
-      <section className="space-y-5 rounded-3xl border border-line bg-white p-5 sm:p-6">
+      <section className="space-y-5 sheet rounded-3xl border border-line bg-white p-5 sm:p-6">
         <h2 className="text-lg font-bold">Your details</h2>
         <div>
           <div className="label">You are</div>
@@ -208,7 +208,7 @@ export default function WorkerProfile() {
         </div>
       </section>
 
-      <section className="space-y-5 rounded-3xl border border-line bg-white p-5 sm:p-6">
+      <section className="space-y-5 sheet rounded-3xl border border-line bg-white p-5 sm:p-6">
         <h2 className="text-lg font-bold">Work you want</h2>
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-3">
@@ -238,7 +238,7 @@ export default function WorkerProfile() {
         </div>
       </section>
 
-      <section className="space-y-4 rounded-3xl border border-line bg-white p-5 sm:p-6">
+      <section className="space-y-4 sheet rounded-3xl border border-line bg-white p-5 sm:p-6">
         <div className="flex items-center justify-between gap-4">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-bold">

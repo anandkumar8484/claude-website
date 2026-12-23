@@ -250,10 +250,10 @@ export default function PostJob() {
       <h1 className="text-3xl font-extrabold">{again ? 'Post it again' : 'Post a shift'}</h1>
       <p className="mt-1 text-slate-600">{again ? 'Everything is copied from last time. Check the date and post.' : 'Answer three things and post. We have filled in the rest for you.'}</p>
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="mt-6 grid grid-cols-1 gap-6 max-md:gap-2 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           {again && (
-            <div className="flex items-start gap-3 rounded-2xl bg-mehendi-50 p-4 text-sm">
+            <div className="flex items-start gap-3 sheet rounded-2xl bg-mehendi-50 p-4 text-sm">
               <Repeat className="mt-0.5 h-5 w-5 shrink-0 text-mehendi-600" />
               <p>
                 <span className="font-bold">{again.title}.</span>{' '}
@@ -262,7 +262,7 @@ export default function PostJob() {
             </div>
           )}
 
-          <section className="rounded-3xl border border-line bg-white p-5 md:p-6">
+          <section className="sheet rounded-3xl border border-line bg-white p-5 md:p-6">
             <h2 className="text-lg font-bold">1. What kind of work?</h2>
             <div className="mt-3 flex flex-wrap gap-2">
               {meta.categories.map((c) => {
@@ -298,7 +298,7 @@ export default function PostJob() {
             </div>
           </section>
 
-          <section className="rounded-3xl border border-line bg-white p-5 md:p-6">
+          <section className="sheet rounded-3xl border border-line bg-white p-5 md:p-6">
             <h2 className="text-lg font-bold">2. When, and how many people?</h2>
             <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
               <div className="col-span-2 sm:col-span-1">
@@ -359,7 +359,7 @@ export default function PostJob() {
             {soon && <div className="mt-5">{urgentOption}</div>}
           </section>
 
-          <section className="rounded-3xl border border-line bg-white p-5 md:p-6">
+          <section className="sheet rounded-3xl border border-line bg-white p-5 md:p-6">
             <h2 className="text-lg font-bold">3. Pay per worker</h2>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <div className="relative">
@@ -401,8 +401,8 @@ export default function PostJob() {
             )}
           </section>
 
-          <section className="rounded-3xl border border-line bg-white">
-            <button onClick={() => setMore(!more)} aria-expanded={more} className="flex w-full items-center gap-3 rounded-3xl p-5 text-left md:px-6">
+          <section className="sheet-flush rounded-3xl border border-line bg-white">
+            <button onClick={() => setMore(!more)} aria-expanded={more} className="flex w-full items-center gap-3 rounded-3xl p-5 max-md:px-4 text-left md:px-6">
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-bold">More options</h2>
                 <p className="flex items-center gap-1.5 text-sm text-slate-600">
@@ -417,7 +417,7 @@ export default function PostJob() {
             </button>
 
             {more && (
-              <div className="space-y-7 border-t border-line p-5 md:p-6">
+              <div className="space-y-7 border-t border-line p-5 max-md:px-4 md:p-6">
                 {canPair && (
                   <Option
                     icon={<Users className="h-5 w-5 text-neel-500" />}
@@ -502,7 +502,7 @@ export default function PostJob() {
         </div>
 
         <aside>
-          <div className="sticky top-6 space-y-4 rounded-3xl border border-line bg-white p-5">
+          <div className="sticky top-6 space-y-4 sheet rounded-3xl border border-line bg-white p-5">
             <h2 className="text-lg font-bold">Cost summary</h2>
             <dl className="space-y-2 text-sm">
               <Row k={`Wages, ${slots} × ${inr(payN)}`} v={inr(wages)} />

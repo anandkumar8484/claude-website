@@ -53,7 +53,7 @@ function nextGoal(goals: RewardGoal[]) {
 
 function RewardsSection({ goals, earnedTotal }: { goals: RewardGoal[]; earnedTotal: number }) {
   return (
-    <section className="rounded-3xl border border-line bg-white p-6" aria-labelledby="rewards-title">
+    <section className="sheet rounded-3xl border border-line bg-white p-6" aria-labelledby="rewards-title">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 id="rewards-title" className="flex items-center gap-2 font-bold">
@@ -66,7 +66,7 @@ function RewardsSection({ goals, earnedTotal }: { goals: RewardGoal[]; earnedTot
           <span className="num rounded-full bg-mehendi-50 px-3 py-1 text-sm font-bold text-mehendi-600">{inr(earnedTotal)} earned from rewards</span>
         )}
       </div>
-      <ul className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <ul className="tiles mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {goals.map((g) => {
           const P = PERIOD[g.period];
           const pctDone = Math.round((g.progress / g.target) * 100);
@@ -198,8 +198,8 @@ export default function WorkerWallet() {
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-extrabold">Wallet</h1>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <section className="rounded-3xl bg-neel-600 p-6 text-white">
+      <div className="sheet-stack grid grid-cols-1 gap-4 max-md:gap-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <section className="sheet rounded-3xl bg-neel-600 p-6 text-white">
           <div className="text-sm text-neel-100">In your wallet</div>
           <div className="num mt-1 font-display text-5xl font-extrabold">{inr(balance)}</div>
           <div className="mt-2 text-sm text-neel-100">
@@ -238,7 +238,7 @@ export default function WorkerWallet() {
             </div>
           )}
         </section>
-        <section className="rounded-3xl border border-line bg-white p-6">
+        <section className="sheet rounded-3xl border border-line bg-white p-6">
           <div className="flex items-baseline justify-between">
             <h2 className="font-bold">Last 7 days</h2>
             <span className="num font-display text-xl font-bold">{inr(weekTotal)}</span>
@@ -267,7 +267,7 @@ export default function WorkerWallet() {
 
       {data.rewards && <RewardsSection goals={data.rewards.goals} earnedTotal={data.rewards.earnedTotal} />}
 
-      <section className="rounded-3xl border border-line bg-white p-6">
+      <section className="sheet rounded-3xl border border-line bg-white p-6">
         <h2 className="font-bold">Transactions</h2>
         <TxnList txns={data.transactions} />
       </section>

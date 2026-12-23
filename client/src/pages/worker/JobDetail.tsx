@@ -188,7 +188,7 @@ export default function JobDetail() {
       </button>
 
       {invite && invite.full && (
-        <p className="mb-4 flex items-start gap-2 rounded-2xl bg-haldi-50 p-4 text-sm text-haldi-600" role="status">
+        <p className="mb-4 flex items-start gap-2 sheet rounded-2xl bg-haldi-50 p-4 text-sm text-haldi-600" role="status">
           <Users className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
             {invite.full === 'spots' ? (
@@ -204,7 +204,7 @@ export default function JobDetail() {
         </p>
       )}
       {invite && !invite.full && (
-        <p className="mb-4 flex items-start gap-2 rounded-2xl bg-mehendi-50 p-4 text-sm text-mehendi-600" role="status">
+        <p className="mb-4 flex items-start gap-2 sheet rounded-2xl bg-mehendi-50 p-4 text-sm text-mehendi-600" role="status">
           <Users className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
             <span className="font-bold">{invite.name} wants you to come along.</span> {invite.heldUntil > now ? `A spot is kept for you until ${timeFmt(invite.heldUntil)}. ` : ''}Read what the work is, then book your own spot.
@@ -212,10 +212,10 @@ export default function JobDetail() {
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 gap-6 max-md:gap-2 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-6">
-          <section className="ticket ticket-stack overflow-hidden" style={{ ['--notch' as string]: '#F3F4F8' }}>
-            <div className="min-w-0 p-5 md:p-6">
+          <section className="sheet-flush ticket ticket-stack overflow-hidden" style={{ ['--notch' as string]: '#F3F4F8' }}>
+            <div className="min-w-0 p-5 max-md:px-4 md:p-6">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="neel">
                   <CategoryIcon id={job.category} className="h-3.5 w-3.5" />
@@ -272,7 +272,7 @@ export default function JobDetail() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-line bg-white p-5">
+          <section className="sheet rounded-2xl border border-line bg-white p-5">
             <h2 className="text-lg font-bold">What you will do</h2>
             {job.tasks.length > 0 && (
               <ul className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -317,7 +317,7 @@ export default function JobDetail() {
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-2xl border border-line bg-white">
+          <section className="overflow-hidden sheet-flush rounded-2xl border border-line bg-white">
             <div className="h-64 md:h-80">
               <BaseMap center={job.location} zoom={13}>
                 <VenuePin position={job.location} label={job.employer?.name} />
@@ -326,7 +326,7 @@ export default function JobDetail() {
                 <FitBounds points={[job.location, origin]} />
               </BaseMap>
             </div>
-            <div className="p-5">
+            <div className="p-5 max-md:px-4">
               <div className="mb-3 flex items-baseline justify-between">
                 <h2 className="text-lg font-bold">Getting there</h2>
                 {route && (
@@ -340,7 +340,7 @@ export default function JobDetail() {
           </section>
 
           {employer && (
-            <section className="rounded-2xl border border-line bg-white p-5">
+            <section className="sheet rounded-2xl border border-line bg-white p-5">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-lg font-bold">What workers say about {employer.businessName}</h2>
                 <RatingInline rating={employer.rating} />
@@ -371,7 +371,7 @@ export default function JobDetail() {
 
         <aside className="space-y-4">
           <div className="sticky top-6 space-y-4">
-            <div className="rounded-2xl border border-line bg-white p-5">
+            <div className="sheet rounded-2xl border border-line bg-white p-5">
               <div className="mb-4 flex items-baseline justify-between">
                 <span className="text-sm text-slate-600">You earn</span>
                 <span className="num font-display text-3xl font-extrabold">{inr(job.pay + (mb?.bonus || 0))}</span>
@@ -379,7 +379,7 @@ export default function JobDetail() {
               {cta}
               <p className="mt-3 text-xs text-slate-500">The business locks your wage when you book. You get all of it in your wallet when the shift ends, and can send it to your UPI from there.</p>
             </div>
-            <div className="rounded-2xl border border-line bg-white p-5">
+            <div className="sheet rounded-2xl border border-line bg-white p-5">
               <h2 className="font-bold">If you need to cancel</h2>
               <ul className="mt-3 space-y-2 text-sm">
                 {meta.rules.cancellation.map((r) => (

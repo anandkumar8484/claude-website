@@ -120,7 +120,7 @@ export default function Onboarding() {
           </button>
         </div>
       </header>
-      <div className="mx-auto max-w-3xl px-5 py-8">
+      <div className="mx-auto max-w-3xl px-4 md:px-5 py-8">
         <ol className="mb-8 flex gap-2" aria-label="Progress">
           {steps.map((s, i) => (
             <li key={s} className="flex-1">
@@ -130,7 +130,7 @@ export default function Onboarding() {
           ))}
         </ol>
 
-        <div className="rounded-3xl bg-white p-6 md:p-8">
+        <div className="sheet rounded-3xl bg-white p-6 md:p-8">
           <h1 className="text-2xl font-extrabold md:text-3xl">{steps[step]}</h1>
 
           {isWorker && step === 0 && (

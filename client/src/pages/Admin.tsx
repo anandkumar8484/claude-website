@@ -122,7 +122,7 @@ export default function Admin() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
+      <div className="tiles grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
         <Stat label="Workers" value={k.workers.toLocaleString('en-IN')} hint={`${k.online} online now`} />
         <Stat label="Businesses" value={k.employers.toLocaleString('en-IN')} />
         <Stat label="Open shifts" value={k.openJobs} hint={`${k.liveShifts} in progress`} />
@@ -131,8 +131,8 @@ export default function Admin() {
         <Stat label="Avg worker rating" value={`${k.avgRating}★`} />
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <section className="overflow-hidden rounded-3xl border border-line bg-white">
+      <div className="sheet-stack grid grid-cols-1 gap-6 max-md:gap-0 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <section className="overflow-hidden sheet-flush rounded-3xl border border-line bg-white">
           <div className="flex flex-wrap items-center justify-between gap-3 p-4">
             <select className="field w-auto" value={city} onChange={(e) => setCity(e.target.value)} aria-label="City">
               {meta.cities.map((c) => (
@@ -160,7 +160,7 @@ export default function Admin() {
           </div>
         </section>
 
-        <section className="flex max-h-[540px] flex-col rounded-3xl border border-line bg-white">
+        <section className="flex max-h-[540px] flex-col sheet-flush rounded-3xl border border-line bg-white">
           <h2 className="flex items-center gap-2 p-4 pb-2 text-lg font-bold">
             <Activity className="h-5 w-5 text-neel-500" />
             Live events
@@ -178,7 +178,7 @@ export default function Admin() {
       </div>
 
       {data.dispatches.length > 0 && (
-        <section className="rounded-3xl border border-sindoor-200 bg-white p-5">
+        <section className="sheet rounded-3xl border border-sindoor-200 bg-white p-5">
           <h2 className="text-lg font-bold">Urgent searches running</h2>
           <ul className="mt-3 grid gap-3 md:grid-cols-2">
             {data.dispatches.map((d) => (
@@ -193,8 +193,8 @@ export default function Admin() {
         </section>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <section className="rounded-3xl border border-line bg-white p-5">
+      <div className="sheet-stack grid gap-6 max-md:gap-0 lg:grid-cols-3">
+        <section className="sheet rounded-3xl border border-line bg-white p-5">
           <h2 className="text-lg font-bold">Platform revenue</h2>
           <p className="text-sm text-slate-600">From {inr(k.gmv)} in wages paid to workers</p>
           <dl className="mt-4 space-y-2 text-sm">
@@ -210,7 +210,7 @@ export default function Admin() {
             </div>
           </dl>
         </section>
-        <section className="rounded-3xl border border-line bg-white p-5">
+        <section className="sheet rounded-3xl border border-line bg-white p-5">
           <h2 className="text-lg font-bold">Worker tiers</h2>
           <ul className="mt-4 space-y-3">
             {(Object.keys(data.tiers) as TierId[]).map((t) => {
@@ -238,7 +238,7 @@ export default function Admin() {
             ))}
           </ul>
         </section>
-        <section className="rounded-3xl border border-line bg-white p-5">
+        <section className="sheet rounded-3xl border border-line bg-white p-5">
           <h2 className="text-lg font-bold">Cities</h2>
           <table className="mt-3 w-full text-sm">
             <thead>

@@ -332,12 +332,12 @@ export default function LiveShift() {
         My shifts
       </Link>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-5 max-md:gap-2 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         {/* On a phone the map only leads while travelling. Otherwise what to do next comes first. */}
         <div
           className={clsx(
             'overflow-hidden border-line bg-white lg:sticky lg:top-6 lg:order-none lg:h-[calc(100vh-6rem)] lg:rounded-3xl lg:border',
-            big ? 'max-lg:fixed max-lg:inset-0 max-lg:z-[1100] max-lg:flex max-lg:flex-col' : clsx('max-lg:rounded-3xl max-lg:border', b.status === 'on_the_way' ? 'max-lg:h-[30vh]' : 'max-lg:order-last max-lg:h-[38vh]'),
+            big ? 'max-lg:fixed max-lg:inset-0 max-lg:z-[1100] max-lg:flex max-lg:flex-col' : clsx('sheet-flush max-lg:rounded-3xl max-lg:border', b.status === 'on_the_way' ? 'max-lg:h-[30vh]' : 'max-lg:order-last max-lg:h-[38vh]'),
           )}
         >
           <div className={clsx('relative h-full', big && 'max-lg:min-h-0 max-lg:flex-1')}>
@@ -419,7 +419,7 @@ export default function LiveShift() {
         </div>
 
         <div className="space-y-4">
-          <section className="rounded-3xl border border-line bg-white p-5">
+          <section className="sheet rounded-3xl border border-line bg-white p-5">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -456,7 +456,7 @@ export default function LiveShift() {
           </section>
 
           {b.status === 'cancelled' && b.cancelledBy === 'employer' && (
-            <section className="rounded-3xl border border-line bg-white p-5" role="status">
+            <section className="sheet rounded-3xl border border-line bg-white p-5" role="status">
               <h2 className="font-bold">The business cancelled this shift</h2>
               <p className="mt-1 text-sm text-slate-600">
                 {b.cancelPaid ? `${b.arrivedAt ? 'You had reached the venue' : b.startedAt ? 'You were on the way' : 'It was short notice'}, so they paid you ${inr(b.cancelPaid)}. ` : ''}Your record is not affected.
@@ -475,7 +475,7 @@ export default function LiveShift() {
           )}
 
           {undoLeft > 0 && (
-            <section className="flex items-center justify-between gap-3 rounded-2xl bg-mehendi-50 px-4 py-3">
+            <section className="flex items-center justify-between gap-3 sheet rounded-2xl bg-mehendi-50 px-4 py-3">
               <p className="text-sm">
                 <span className="font-bold text-mehendi-600">Booked. The shift is yours.</span> Wrong tap? Undo it free for <span className="num font-semibold">{clock(undoLeft / 1000)}</span>.
                 {job.friends && !b.invite && !b.group && job.slotsLeft > 0 && ' Bringing friends? Undo, then choose them before you book.'}
@@ -490,7 +490,7 @@ export default function LiveShift() {
           {!ended && !['checked_in', 'completed'].includes(b.status) && <InviteFriend b={b} onChange={setB} />}
 
           {b.status === 'confirmed' && (
-            <section className="space-y-4 rounded-3xl border border-line bg-white p-5">
+            <section className="space-y-4 sheet rounded-3xl border border-line bg-white p-5">
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-sm text-slate-600">Shift starts</div>
@@ -528,7 +528,7 @@ export default function LiveShift() {
           )}
 
           {b.status === 'on_the_way' && (
-            <section className="space-y-4 rounded-3xl border border-line bg-white p-5">
+            <section className="space-y-4 sheet rounded-3xl border border-line bg-white p-5">
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-2xl bg-neel-600 p-4 text-white">
                   <div className="text-sm text-neel-100">Arriving in{b.travelMode && TRAVEL_BY[b.travelMode] ? ` (${TRAVEL_BY[b.travelMode]})` : ''}</div>
@@ -567,14 +567,14 @@ export default function LiveShift() {
           )}
 
           {b.status === 'arrived' && (
-            <section className="rounded-3xl border border-line bg-white p-5">
+            <section className="sheet rounded-3xl border border-line bg-white p-5">
               <h2 className="text-lg font-bold">You are here. Enter the manager's code</h2>
               <div className="mt-3">{codeBox(`The manager at ${employerName} has it in their app. Your shift starts on the last digit.`)}</div>
             </section>
           )}
 
           {b.status === 'checked_in' && (
-            <section className="rounded-3xl bg-mehendi-500 p-5 text-white">
+            <section className="sheet rounded-3xl bg-mehendi-500 p-5 text-white">
               <div className="flex items-center gap-2 text-sm text-mehendi-50">
                 <Clock className="h-4 w-4" />
                 Working since {timeFmt(b.checkInAt!)}
@@ -588,7 +588,7 @@ export default function LiveShift() {
           )}
 
           {b.status === 'completed' && (
-            <section className="space-y-4 rounded-3xl border border-line bg-white p-5">
+            <section className="space-y-4 sheet rounded-3xl border border-line bg-white p-5">
               <div className="flex items-center gap-3 rounded-2xl bg-mehendi-50 p-4">
                 <Wallet className="h-8 w-8 shrink-0 text-mehendi-500" />
                 <div>
@@ -619,7 +619,7 @@ export default function LiveShift() {
           )}
 
           {ended && !(b.status === 'cancelled' && b.cancelledBy === 'employer') && (
-            <section className="rounded-3xl border border-line bg-white p-5">
+            <section className="sheet rounded-3xl border border-line bg-white p-5">
               <h2 className="font-bold">{b.status === 'no_show' ? 'Marked as a no-show' : b.status === 'withdrawn' ? 'You are no longer on this shift' : 'This shift was cancelled'}</h2>
               <p className="mt-1 text-sm text-slate-600">{b.status === 'withdrawn' ? 'No fine, and nothing on your record.' : `${b.cancelReason ? `Reason: ${b.cancelReason}. ` : ''}Check your profile for any penalty applied.`}</p>
               <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 font-semibold text-neel-600">
@@ -636,7 +636,7 @@ export default function LiveShift() {
           )}
 
           {!ended && b.status !== 'completed' && (
-            <section className="grid grid-cols-3 gap-2">
+            <section className="tiles grid grid-cols-3 gap-2">
               <Link to={`/chat/${b.id}`} className="flex flex-col items-center gap-1 rounded-2xl border border-line bg-white py-3 text-sm font-semibold hover:border-neel-300">
                 <MessageCircle className="h-5 w-5 text-neel-600" />
                 Chat
@@ -652,7 +652,7 @@ export default function LiveShift() {
             </section>
           )}
 
-          <section className="rounded-3xl border border-line bg-white p-5 text-sm">
+          <section className="sheet rounded-3xl border border-line bg-white p-5 text-sm">
             {workLine(job) && (
               <div className="mb-4 border-b border-line pb-4">
                 <h2 className="text-base font-bold">What you will do</h2>

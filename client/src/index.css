@@ -106,6 +106,49 @@
   }
 }
 
+/* --- Phones: sections run from edge to edge instead of sitting in boxes ---
+   .sheet        a section with text in it, lined up with the page's 1rem side space
+   .sheet-flush  the same for a map or list that fills its own width
+   .tiles        a grid of small boxes joined into one panel with thin lines
+   .sheet-stack  a wrapper around sections, so the gap before and after it matches
+   Same width as Tailwind's md, where the laptop layout begins. !important, because the
+   laptop look (rounded corners, side padding) is set by utility classes on the same element. */
+@media (max-width: 767px) {
+  .sheet,
+  .sheet-flush,
+  .tiles,
+  .ticket-list .ticket {
+    margin-inline: -1rem !important;
+    border-inline-width: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  .sheet {
+    padding-inline: 1rem !important;
+  }
+  .sheet-group .sheet {
+    margin-inline: 0 !important;
+  }
+  :is(.sheet, .sheet-flush, .sheet-stack, .tiles) + :is(.sheet, .sheet-flush, .sheet-stack, .tiles),
+  .ticket-list .ticket + .ticket {
+    margin-top: 0.5rem !important;
+  }
+  .tiles {
+    gap: 1px !important;
+    border-block: 1px solid #e3e4ec;
+    background: #e3e4ec;
+  }
+  .tiles > * {
+    border: 0 !important;
+    padding-inline: 1rem !important;
+    border-radius: 0 !important;
+  }
+  .sheet-flush .ticket-stub,
+  .ticket-list .ticket-stub {
+    border-radius: 0 !important;
+  }
+}
+
 /* --- Leaflet markers --- */
 .leaflet-container {
   font-family: Figtree, system-ui, sans-serif;

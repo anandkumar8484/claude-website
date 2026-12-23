@@ -43,7 +43,7 @@ export function InviteFriend({ b, onChange }: { b: Booking; onChange: (b: Bookin
   if (b.group && !b.group.lead) {
     const waiting = mates.filter((m) => ['applied', 'standby'].includes(m.status));
     return (
-      <section className="flex items-center gap-3 rounded-2xl border border-line bg-white p-4">
+      <section className="flex items-center gap-3 sheet rounded-2xl border border-line bg-white p-4">
         <Users className="h-5 w-5 shrink-0 text-mehendi-500" aria-hidden />
         <p className="text-sm">
           <span className="font-bold">You are coming with {listNames(mates.map((m) => m.name))}.</span> {waiting.length ? `The business has not said yes to ${listNames(waiting.map((m) => m.name))} yet.` : 'Everyone has their own spot and pay.'}
@@ -79,7 +79,7 @@ export function InviteFriend({ b, onChange }: { b: Booking; onChange: (b: Bookin
   };
 
   return (
-    <section className="rounded-2xl border border-line bg-white p-4">
+    <section className="sheet rounded-2xl border border-line bg-white p-4">
       <h2 className="flex items-center gap-2 text-sm font-bold">
         <Users className="h-5 w-5 text-neel-500" aria-hidden />
         {joined ? 'Coming with you' : `Bringing ${friends(missing)}`}
