@@ -198,8 +198,8 @@ export default function WorkerWallet() {
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-extrabold">Wallet</h1>
-      <div className="sheet-stack grid grid-cols-1 gap-4 max-md:gap-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <section className="sheet rounded-3xl bg-neel-600 p-6 text-white">
+      <div className="sheet-stack grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <section className="rounded-3xl bg-neel-600 p-6 text-white">
           <div className="text-sm text-neel-100">In your wallet</div>
           <div className="num mt-1 font-display text-5xl font-extrabold">{inr(balance)}</div>
           <div className="mt-2 text-sm text-neel-100">

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { CalendarCheck, ChevronRight } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useSocketEvent } from '../../lib/socket';
-import { inr, timeFmt, dayLabel, STATUS_LABEL, STATUS_TONE, untilLabel } from '../../lib/format';
+import { inr, timeFmt, dateLabel, STATUS_LABEL, STATUS_TONE, untilLabel } from '../../lib/format';
 import { Badge, Empty, PageLoader, Segmented } from '../../components/ui';
 import { CategoryIcon } from '../../lib/categories';
 import type { Booking } from '../../lib/types';
@@ -58,11 +58,11 @@ export default function MyShifts() {
           }
         />
       ) : (
-        <ul className="space-y-3 max-md:space-y-2">
+        <ul className="space-y-3">
           {shown.map((b) =>
             b.job ? (
               <li key={b.id}>
-                <Link to={['applied', 'standby', 'rejected', 'withdrawn'].includes(b.status) ? `/w/jobs/${b.jobId}` : `/w/shifts/${b.id}`} className="flex items-center gap-4 sheet rounded-2xl border border-line bg-white p-4 transition hover:border-neel-300">
+                <Link to={['applied', 'standby', 'rejected', 'withdrawn'].includes(b.status) ? `/w/jobs/${b.jobId}` : `/w/shifts/${b.id}`} className="flex items-center gap-4 rounded-2xl border border-line bg-white p-4 transition hover:border-neel-300">
                   <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-neel-50 text-neel-600">
                     <CategoryIcon id={b.job.category} className="h-5 w-5" />
                   </div>
@@ -72,9 +72,12 @@ export default function MyShifts() {
                       <Badge tone={STATUS_TONE[b.status]}>{STATUS_LABEL[b.status]}</Badge>
                       {b.isReplacement && <Badge tone="red">Urgent fill</Badge>}
                     </div>
-                    <div className="truncate text-sm text-slate-600">
-                      {b.job.employer?.name}, {dayLabel(b.job.startAt)} {timeFmt(b.job.startAt)}
-                      {tab === 'upcoming' && <span className="text-neel-600"> ({untilLabel(b.job.startAt)})</span>}
+                    <div className="text-sm text-slate-600 md:truncate">
+                      <span className="font-semibold text-ink max-md:block">
+                        {dateLabel(b.job.startAt)}, {timeFmt(b.job.startAt)}
+                      </span>
+                      {tab === 'upcoming' && <span className="text-neel-600 max-md:block md:before:content-['_']">{untilLabel(b.job.startAt)}</span>}
+                      <span className="max-md:block max-md:truncate md:before:content-[',_']">{b.job.employer?.name}</span>
                     </div>
                     {b.status === 'cancelled' && b.cancelReason && <div className="text-xs text-slate-500">Cancelled by {b.cancelledBy === 'employer' ? 'the business' : 'you'}: {b.cancelReason}</div>}
                   </div>
@@ -83,7 +86,7 @@ export default function MyShifts() {
                     {!!b.cancelPaid && <div className="text-xs font-semibold text-mehendi-600">In your wallet</div>}
                     {b.status === 'completed' && !b.ratedByWorker && <div className="text-xs font-semibold text-haldi-600">Rate employer</div>}
                   </div>
-                  <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />
+                  <ChevronRight className="h-5 w-5 shrink-0 text-slate-400 max-md:hidden" />
                 </Link>
               </li>
             ) : null,

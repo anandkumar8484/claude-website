@@ -7,7 +7,7 @@ import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { emit, useSocketEvent, useWatchJob } from '../../lib/socket';
 import { fetchRoute, gmapsDir, haversineKm, randomNear, resample, roadKm, useNow, fmtKm, CITY_SPEED, travelOptions, recommendTravel, useTravelChoice, TRAVEL_SPEED, TRAVEL_BY, TRAVEL_MAPS_MODE } from '../../lib/geo';
-import { inr, timeFmt, dayLabel, clock, untilLabel, STATUS_LABEL } from '../../lib/format';
+import { inr, timeFmt, dateLabel, clock, untilLabel, STATUS_LABEL } from '../../lib/format';
 import { workLine } from '../../lib/work';
 import { startCall } from '../../lib/call';
 import { Badge, Button, Modal, PageLoader } from '../../components/ui';
@@ -419,7 +419,7 @@ export default function LiveShift() {
         </div>
 
         <div className="space-y-4">
-          <section className="sheet rounded-3xl border border-line bg-white p-5">
+          <section className="rounded-3xl border border-line bg-white p-5">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -428,7 +428,7 @@ export default function LiveShift() {
                 </div>
                 <h1 className="mt-2 text-xl font-extrabold leading-tight md:text-2xl">{job.title}</h1>
                 <p className="text-sm text-slate-600">
-                  {employerName}, {dayLabel(job.startAt)} {timeFmt(job.startAt)} to {timeFmt(job.endAt)}
+                  {employerName}, {dateLabel(job.startAt)}, {timeFmt(job.startAt)} to {timeFmt(job.endAt)}
                 </p>
               </div>
               {/* a row of its own on a phone, so neither the title nor the pay is squeezed */}
@@ -475,7 +475,7 @@ export default function LiveShift() {
           )}
 
           {undoLeft > 0 && (
-            <section className="flex items-center justify-between gap-3 sheet rounded-2xl bg-mehendi-50 px-4 py-3">
+            <section className="flex items-center justify-between gap-3 rounded-2xl bg-mehendi-50 px-4 py-3">
               <p className="text-sm">
                 <span className="font-bold text-mehendi-600">Booked. The shift is yours.</span> Wrong tap? Undo it free for <span className="num font-semibold">{clock(undoLeft / 1000)}</span>.
                 {job.friends && !b.invite && !b.group && job.slotsLeft > 0 && ' Bringing friends? Undo, then choose them before you book.'}
@@ -574,7 +574,7 @@ export default function LiveShift() {
           )}
 
           {b.status === 'checked_in' && (
-            <section className="sheet rounded-3xl bg-mehendi-500 p-5 text-white">
+            <section className="rounded-3xl bg-mehendi-500 p-5 text-white">
               <div className="flex items-center gap-2 text-sm text-mehendi-50">
                 <Clock className="h-4 w-4" />
                 Working since {timeFmt(b.checkInAt!)}

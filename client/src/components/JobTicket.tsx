@@ -1,10 +1,10 @@
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
-import { BadgeCheck, Clock, Heart, Lock, MapPin, Users, Zap, Flame } from 'lucide-react';
+import { BadgeCheck, Clock, Heart, Lock, MapPin, UserCheck, Users, Zap, Flame } from 'lucide-react';
 import { CategoryIcon } from '../lib/categories';
-import { inr, timeFmt, dayLabel, STATUS_LABEL, STATUS_TONE } from '../lib/format';
+import { inr, timeFmt, dateLabel, STATUS_LABEL, STATUS_TONE } from '../lib/format';
 import { fmtKm } from '../lib/geo';
-import { crewText, workLine } from '../lib/work';
+import { whoText, workLine } from '../lib/work';
 import { Badge, RatingInline } from './ui';
 import type { ReactNode } from 'react';
 import type { Job } from '../lib/types';
@@ -26,7 +26,7 @@ export function JobTicket({ job, to, active, notch = '#F3F4F8', onHover, compact
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-center gap-1 rounded-md bg-neel-50 px-1.5 py-0.5 text-xs font-semibold text-neel-700">
             <CategoryIcon id={job.category} className="h-3.5 w-3.5" />
-            {dayLabel(job.startAt)}
+            {dateLabel(job.startAt)}
           </span>
           {job.urgent && job.status === 'open' && (
             <Badge tone="red">
@@ -43,7 +43,6 @@ export function JobTicket({ job, to, active, notch = '#F3F4F8', onHover, compact
           {job.boosted && <Badge tone="amber"><Flame className="h-3 w-3" aria-hidden />Featured</Badge>}
           {job.myBooking && <Badge tone={STATUS_TONE[job.myBooking.status]}>{STATUS_LABEL[job.myBooking.status]}</Badge>}
           {job.clash && <Badge>Same time as your shift</Badge>}
-          {job.split && (!job.split.male || !job.split.female) && <Badge>{crewText(job.split)}</Badge>}
           {job.locked && (
             <Badge tone="neutral">
               <Lock className="h-3 w-3" aria-hidden />
@@ -86,6 +85,10 @@ export function JobTicket({ job, to, active, notch = '#F3F4F8', onHover, compact
             <span className={clsx('inline-flex items-center gap-1', full && 'text-sindoor-500')}>
               <Users className="h-4 w-4 text-slate-400" aria-hidden />
               {full ? 'Full, waitlist open' : `${job.slotsLeft} of ${job.slots} spots left`}
+            </span>
+            <span className={clsx('inline-flex items-center gap-1', job.split && 'font-semibold text-ink')}>
+              <UserCheck className="h-4 w-4 text-slate-400" aria-hidden />
+              {whoText(job.split)}
             </span>
           </div>
         )}

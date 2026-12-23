@@ -6,7 +6,8 @@ import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { addMoney, askForMoney } from '../../lib/money';
-import { inr, pct } from '../../lib/format';
+import { dateLabel, inr, pct, timeFmt } from '../../lib/format';
+import { whoText } from '../../lib/work';
 import { ActionBar, Button, Toggle } from '../../components/ui';
 import { BaseMap, VenuePin, ClickToPick, FitBounds } from '../../components/MapView';
 import { CATEGORY_ICON } from '../../lib/categories';
@@ -42,6 +43,7 @@ function localTime(ms: number) {
   const d = new Date(ms);
   return `${two(d.getHours())}:${two(d.getMinutes())}`;
 }
+const clockText = (hhmm: string) => timeFmt(new Date(`2000-01-01T${hhmm}`).getTime());
 // Same weekday and time as last time, on the next date that is still ahead
 function nextSameDay(ms: number) {
   const d = new Date(ms);
@@ -58,8 +60,8 @@ interface Suggest {
   outlook: { label: string; level: 'fast' | 'good' | 'slow' | 'poor' } | null;
 }
 
-// Three questions: what, when and how many, how much. Everything else has a
-// sensible answer already and sits under "More options".
+// Three questions: what, when and who, how much. The business answers each one itself, so
+// nothing about the shift is a guess. The rest has a sensible answer under "More options".
 export default function PostJob() {
   const user = useAuth((s) => s.user)!;
   const meta = useAuth((s) => s.meta)!;
@@ -73,16 +75,15 @@ export default function PostJob() {
   const [category, setCategory] = useState(firstCategory);
   const [title, setTitle] = useState('');
   const [tasks, setTasks] = useState<string[]>([]);
-  const [askWork, setAskWork] = useState(false);
-  const workRef = useRef<HTMLDivElement>(null);
+  const [tried, setTried] = useState(false); // pressed Post with something still to fill
   const [description, setDescription] = useState('');
-  const [crew, setCrew] = useState<Crew>('any');
+  const [crew, setCrew] = useState<Crew | ''>('');
   const [men, setMen] = useState(2);
   const [friends, setFriends] = useState(true);
-  const [date, setDate] = useState(localDate(Date.now() + 86400000));
-  const [start, setStart] = useState('18:00');
-  const [end, setEnd] = useState('23:30');
-  const [slots, setSlots] = useState(4);
+  const [date, setDate] = useState('');
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const [slots, setSlots] = useState(0);
   const [standby, setStandby] = useState(1);
   const [pay, setPay] = useState<number | ''>('');
   const [loc, setLoc] = useState<LatLng>(user.home || { lat: 28.61, lng: 77.2 });
@@ -94,7 +95,7 @@ export default function PostJob() {
   const [boosted, setBoosted] = useState(false);
   const [urgent, setUrgent] = useState(false);
   const [more, setMore] = useState(!user.business?.address);
-  const [again, setAgain] = useState<{ id: string; title: string; crew: number } | null>(null);
+  const [again, setAgain] = useState<{ id: string; title: string; crew: number; day: number } | null>(null);
   const [sugg, setSugg] = useState<Suggest | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -107,14 +108,21 @@ export default function PostJob() {
   }, [date, end, startAt]);
   const hours = Math.max(0, (endAt - startAt) / 3600000);
 
-  // "Post again": copy a past shift, one week on
+  // one tap for the days most shifts are on
+  const days = useMemo(() => {
+    const ahead = (n: number) => Date.now() + n * 86400000;
+    const weekday = new Date().getDay();
+    const all = [ahead(0), ahead(1), ahead((6 - weekday + 7) % 7), ahead((7 - weekday) % 7), ...(again ? [again.day] : [])];
+    return [...new Map(all.sort((a, b) => a - b).map((ms) => [localDate(ms), dateLabel(ms)]))];
+  }, [again]);
+
+  // "Post again": copy a past shift, all but its date
   useEffect(() => {
     if (!from) return;
     api
       .get<{ job: Job; bookings?: Booking[] }>(`/jobs/${from}`)
       .then(({ job, bookings }) => {
         if (!bookings) return; // not this business's shift
-        const at = nextSameDay(job.startAt);
         setCategory(job.category);
         setTitle(job.title);
         setTasks(job.tasks);
@@ -122,7 +130,6 @@ export default function PostJob() {
         setCrew(!job.split ? 'any' : !job.split.female ? 'men' : !job.split.male ? 'women' : 'mix');
         if (job.split) setMen(job.split.male);
         setFriends(job.friends || job.slots < meta.rules.friends.minSlots);
-        setDate(localDate(at));
         setStart(localTime(job.startAt));
         setEnd(localTime(job.endAt));
         setSlots(job.slots);
@@ -134,13 +141,13 @@ export default function PostJob() {
         setPerks(job.perks);
         setDressCode(job.dressCode);
         setInstantBook(job.instantBook);
-        setAgain({ id: job.id, title: job.title, crew: bookings.filter((b) => b.status === 'completed').length });
+        setAgain({ id: job.id, title: job.title, crew: bookings.filter((b) => b.status === 'completed').length, day: nextSameDay(job.startAt) });
       })
       .catch((e) => toast({ title: 'Could not copy that shift', body: errMsg(e), tone: 'red' }));
   }, [from, meta.rules.friends.minSlots]);
 
   useEffect(() => {
-    if (!hours) return;
+    if (!hours) return setSugg(null);
     const p = new URLSearchParams({ category, city: user.city, hours: String(hours), startAt: String(startAt), pay: String(pay || 0) });
     const t = setTimeout(() => api.get<Suggest>(`/meta/suggest-pay?${p}`).then(setSugg).catch(() => {}), 250);
     return () => clearTimeout(t);
@@ -154,20 +161,35 @@ export default function PostJob() {
   };
 
   const menN = Math.max(1, Math.min(men, slots - 1));
-  const who: Crew = crew === 'mix' && slots < 2 ? 'any' : crew; // one worker cannot be some of each
+  const who = crew === 'mix' && slots < 2 ? '' : crew; // one worker cannot be some of each
   const split = who === 'men' ? { male: slots, female: 0 } : who === 'women' ? { male: 0, female: slots } : who === 'mix' ? { male: menN, female: slots - menN } : null;
+  const whenText = hours ? `${dateLabel(startAt)}, ${timeFmt(startAt)} to ${timeFmt(endAt)}` : '';
+  const pickCrew = (id: Crew) => {
+    setCrew(id);
+    if (id === 'mix' && slots < 2) setSlots(2);
+  };
   const canPair = slots >= meta.rules.friends.minSlots;
   const workMissing = !tasks.length && description.trim().length < 10;
-  const payN = Number(pay) || sugg?.recommended || 0;
+  const payN = Number(pay) || 0;
   const wages = payN * slots;
   const fee = Math.round(payN * plan.feePct) * slots;
   const extras = (boosted ? meta.rules.boostFee : 0) + (urgent ? plan.urgentFee : 0);
   const total = wages + fee + extras;
   const balance = Math.max(0, user.wallet.balance);
-  const short = payN ? Math.max(0, total - user.wallet.balance) : 0;
+  const short = payN && slots ? Math.max(0, total - user.wallet.balance) : 0;
   const minutesAway = Math.round((startAt - Date.now()) / 60000);
   const soon = minutesAway > 0 && minutesAway < URGENT_WINDOW_MIN;
-  const problem = !hours ? 'Choose a start and end time.' : minutesAway <= -5 ? 'That start time has already passed.' : hours > 14 ? 'A shift can be at most 14 hours.' : null;
+  const problem = !hours ? null : minutesAway <= -5 ? 'That start time has already passed.' : hours > 14 ? 'A shift can be at most 14 hours.' : null;
+  const missing = [
+    workMissing && { id: 'work', name: 'the work' },
+    !date && { id: 'date', name: 'date' },
+    !(start && end) && { id: 'time', name: 'time' },
+    !slots && { id: 'slots', name: 'workers' },
+    !who && { id: 'crew', name: 'men or women' },
+    payN < 100 && { id: 'pay', name: 'pay' },
+    !address.trim() && { id: 'addr', name: 'address' },
+  ].filter((x): x is { id: string; name: string } => !!x);
+  const need = (id: string) => tried && missing.some((m) => m.id === id);
 
   const askMoney = () =>
     addMoney({
@@ -176,9 +198,11 @@ export default function PostJob() {
       then: { label: urgent ? 'Post and search now' : 'Post the shift', run: () => postNow.current() },
     });
   const submit = async (paid = false) => {
-    if (workMissing) {
-      setAskWork(true);
-      workRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const first = missing[0]?.id || (problem && 'time');
+    if (first) {
+      setTried(true);
+      if (first === 'addr') setMore(true);
+      setTimeout(() => document.getElementById(`ask-${first}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
       return;
     }
     if (short && !paid) return askMoney();
@@ -231,9 +255,14 @@ export default function PostJob() {
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   const postButton = (
-    <Button size="lg" className="w-full" onClick={() => submit()} loading={busy} disabled={!!problem || !payN}>
+    <Button size="lg" className="w-full" onClick={() => submit()} loading={busy}>
       {urgent ? 'Post and search now' : 'Post shift'}
     </Button>
+  );
+  const toFill = missing.length > 0 && (
+    <p className={clsx('text-sm', tried ? 'font-semibold text-sindoor-600' : 'text-slate-600')} role={tried ? 'alert' : undefined}>
+      Still to fill: {missing.map((m) => m.name).join(', ')}
+    </p>
   );
   const urgentOption = (
     <Option
@@ -248,12 +277,12 @@ export default function PostJob() {
   return (
     <div className="pb-8">
       <h1 className="text-3xl font-extrabold">{again ? 'Post it again' : 'Post a shift'}</h1>
-      <p className="mt-1 text-slate-600">{again ? 'Everything is copied from last time. Check the date and post.' : 'Answer three things and post. We have filled in the rest for you.'}</p>
+      <p className="mt-1 text-slate-600">{again ? 'Everything else is copied from last time. Choose the new date and post.' : 'Fill in the details, so workers know exactly what to do, when to come and who you need.'}</p>
 
       <div className="mt-6 grid grid-cols-1 gap-6 max-md:gap-2 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           {again && (
-            <div className="flex items-start gap-3 sheet rounded-2xl bg-mehendi-50 p-4 text-sm">
+            <div className="flex items-start gap-3 rounded-2xl bg-mehendi-50 p-4 text-sm">
               <Repeat className="mt-0.5 h-5 w-5 shrink-0 text-mehendi-600" />
               <p>
                 <span className="font-bold">{again.title}.</span>{' '}
@@ -275,7 +304,7 @@ export default function PostJob() {
                 );
               })}
             </div>
-            <div ref={workRef} className="mt-5">
+            <div id="ask-work" className="mt-5">
               <div className="label" id="work-label">
                 What will they do? Tap all that apply.
               </div>
@@ -286,11 +315,7 @@ export default function PostJob() {
                   </button>
                 ))}
               </div>
-              {askWork && workMissing && (
-                <p className="mt-2 text-sm font-semibold text-sindoor-600" role="alert">
-                  Tap at least one, so workers know the work before they book.
-                </p>
-              )}
+              {need('work') && <Missing>Tap at least one, so workers know the work before they book.</Missing>}
               <label className="label mt-4" htmlFor="desc">
                 Anything else they should know? (optional)
               </label>
@@ -299,31 +324,45 @@ export default function PostJob() {
           </section>
 
           <section className="sheet rounded-3xl border border-line bg-white p-5 md:p-6">
-            <h2 className="text-lg font-bold">2. When, and how many people?</h2>
-            <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
-              <div className="col-span-2 sm:col-span-1">
+            <h2 className="text-lg font-bold">2. When, and who do you need?</h2>
+            <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Quick dates">
+              {days.map(([d, name]) => (
+                <button key={d} onClick={() => setDate(d)} className={clsx('chip', date === d && 'chip-on')} aria-pressed={date === d}>
+                  {name}
+                </button>
+              ))}
+            </div>
+            <div id="ask-time" className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <div id="ask-date" className="col-span-2 sm:col-span-1">
                 <label className="label" htmlFor="date">
                   Date
                 </label>
-                <input id="date" type="date" className="field" value={date} min={localDate(Date.now())} onChange={(e) => setDate(e.target.value)} />
+                <input id="date" type="date" className={clsx('field', need('date') && '!border-sindoor-500')} value={date} min={localDate(Date.now())} onChange={(e) => setDate(e.target.value)} />
               </div>
               <div>
                 <label className="label" htmlFor="start">
                   Starts
                 </label>
-                <input id="start" type="time" className="field" value={start} onChange={(e) => setStart(e.target.value)} />
+                <input id="start" type="time" className={clsx('field', need('time') && !start && '!border-sindoor-500')} value={start} onChange={(e) => setStart(e.target.value)} />
               </div>
               <div>
                 <label className="label" htmlFor="end">
                   Ends
                 </label>
-                <input id="end" type="time" className="field" value={end} onChange={(e) => setEnd(e.target.value)} />
+                <input id="end" type="time" className={clsx('field', need('time') && !end && '!border-sindoor-500')} value={end} onChange={(e) => setEnd(e.target.value)} />
               </div>
             </div>
-            <p className={clsx('mt-2 text-sm', problem ? 'font-semibold text-sindoor-600' : 'text-slate-600')}>{problem || `${hours.toFixed(1).replace('.0', '')} hour shift`}</p>
-            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-5">
-              <Counter label="Workers needed" value={slots} set={setSlots} min={1} max={50} />
-              <div>
+            {need('date') || need('time') ? (
+              <Missing>{need('date') && need('time') ? 'Choose the date, the start time and the end time.' : need('date') ? 'Choose the date.' : 'Choose the start time and the end time.'}</Missing>
+            ) : (
+              !!hours && <p className={clsx('mt-2 text-sm', problem ? 'font-semibold text-sindoor-600' : 'text-slate-600')}>{problem || `${whenText}. ${hours.toFixed(1).replace('.0', '')} hour shift.`}</p>
+            )}
+            <div className="mt-5 flex flex-wrap gap-x-6 gap-y-5">
+              <div id="ask-slots">
+                <Counter label="Workers needed" value={slots} set={setSlots} min={slots ? 1 : 0} max={50} />
+                {need('slots') && <Missing>Say how many.</Missing>}
+              </div>
+              <div id="ask-crew">
                 <div className="label" id="crew-label">
                   Men or women?
                 </div>
@@ -336,13 +375,14 @@ export default function PostJob() {
                       ['mix', 'Choose numbers'],
                     ] as [Crew, string][]
                   )
-                    .filter(([id]) => id !== 'mix' || slots > 1)
+                    .filter(([id]) => id !== 'mix' || slots !== 1)
                     .map(([id, name]) => (
-                      <button key={id} role="radio" aria-checked={who === id} onClick={() => setCrew(id)} className={clsx('chip px-2.5', who === id && 'chip-on')}>
+                      <button key={id} role="radio" aria-checked={who === id} onClick={() => pickCrew(id)} className={clsx('chip px-2.5', who === id && 'chip-on', need('crew') && 'border-sindoor-500')}>
                         {name}
                       </button>
                     ))}
                 </div>
+                {need('crew') && <Missing>Choose who can come.</Missing>}
               </div>
             </div>
             {who === 'mix' && (
@@ -356,16 +396,19 @@ export default function PostJob() {
                 Use this only when the work needs it, like helping in a women's changing room. Indian law asks for equal chances and equal pay for the same work, so the pay stays the same for everyone.
               </p>
             )}
+            <div className="mt-5">
+              <Counter label="Extra workers on standby" hint="They step in if someone drops out. You pay them only if they work." value={standby} set={setStandby} min={0} max={10} />
+            </div>
             {soon && <div className="mt-5">{urgentOption}</div>}
           </section>
 
           <section className="sheet rounded-3xl border border-line bg-white p-5 md:p-6">
             <h2 className="text-lg font-bold">3. Pay per worker</h2>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
+            <div id="ask-pay" className="mt-3 flex flex-wrap items-center gap-3">
               <div className="relative">
                 <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold text-slate-400">₹</span>
                 <input
-                  className="field num w-44 pl-9 text-2xl font-bold"
+                  className={clsx('field num w-44 pl-9 text-2xl font-bold', need('pay') && '!border-sindoor-500')}
                   inputMode="numeric"
                   value={pay}
                   placeholder={sugg ? String(sugg.recommended) : ''}
@@ -384,6 +427,8 @@ export default function PostJob() {
                 </div>
               )}
             </div>
+            {need('pay') && <Missing>{sugg ? 'Tap one of these, or type the pay (at least ₹100).' : 'Type the pay, at least ₹100.'}</Missing>}
+            {!sugg && !hours && <p className="mt-3 text-sm text-slate-600">Choose the date and time first, and we suggest a fair pay.</p>}
             {sugg && (
               <div className="mt-4 flex items-start gap-3 rounded-2xl bg-haldi-50 p-4 text-sm">
                 <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-haldi-600" />
@@ -391,7 +436,7 @@ export default function PostJob() {
                   <p>
                     We suggest {inr(sugg.recommended)}: about {inr(sugg.hourly)} an hour for {cat.name.toLowerCase()} in {user.city}.{sugg.factors.length ? ` Includes ${sugg.factors.join(', ').toLowerCase()}.` : ''}
                   </p>
-                  {sugg.outlook && (
+                  {sugg.outlook && payN > 0 && (
                     <p className={clsx('mt-1 font-semibold', sugg.outlook.level === 'poor' ? 'text-sindoor-600' : sugg.outlook.level === 'slow' ? 'text-haldi-600' : 'text-mehendi-600')}>
                       At {inr(payN)}: {sugg.outlook.label.toLowerCase()}.
                     </p>
@@ -410,7 +455,7 @@ export default function PostJob() {
                   <span className="truncate">{address || 'Add the address'}</span>
                 </p>
                 <p className="text-sm text-slate-600">
-                  {[title || TITLE_IDEAS[category]?.[0], `${standby} standby`, canPair && friends && 'can bring friends'].filter(Boolean).join(', ')}
+                  {[title || TITLE_IDEAS[category]?.[0], canPair && friends && 'can bring friends'].filter(Boolean).join(', ')}
                 </p>
               </div>
               <ChevronDown className={clsx('h-5 w-5 shrink-0 text-slate-500 transition', more && 'rotate-180')} aria-hidden />
@@ -442,9 +487,7 @@ export default function PostJob() {
                   </div>
                 </div>
 
-                <Counter label="Standby workers" hint="They step in if someone drops out" value={standby} set={setStandby} min={0} max={10} />
-
-                <div>
+                <div id="ask-addr">
                   <label className="label" htmlFor="addr">
                     Address and landmark
                   </label>
@@ -452,6 +495,7 @@ export default function PostJob() {
                     <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input id="addr" className="field pl-9" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Building, street, landmark" />
                   </div>
+                  {need('addr') && <Missing>Add the address, so workers know where to come.</Missing>}
                   <p className="mb-2 mt-3 text-sm text-slate-600">Tap the map to put the pin on the entrance. Workers use it for directions and check-in.</p>
                   <div className="h-64 overflow-hidden rounded-2xl border border-line">
                     <BaseMap center={loc} zoom={15}>
@@ -503,13 +547,20 @@ export default function PostJob() {
 
         <aside>
           <div className="sticky top-6 space-y-4 sheet rounded-3xl border border-line bg-white p-5">
-            <h2 className="text-lg font-bold">Cost summary</h2>
+            <h2 className="text-lg font-bold">Your shift</h2>
             <dl className="space-y-2 text-sm">
-              <Row k={`Wages, ${slots} × ${inr(payN)}`} v={inr(wages)} />
-              <Row k={`Service fee, ${pct(plan.feePct)} (${plan.name})`} v={inr(fee)} />
+              <Row k="Date" v={date ? dateLabel(new Date(`${date}T12:00`).getTime()) : ''} />
+              <Row k="Time" v={start && end ? `${clockText(start)} to ${clockText(end)}` : ''} />
+              <Row k="Workers" v={slots ? `${slots}${standby ? `, and ${standby} extra on standby` : ''}` : ''} />
+              <Row k="Who can come" v={who && slots ? whoText(split) : ''} />
+              <Row k="Pay each" v={payN ? inr(payN) : ''} />
+            </dl>
+            <dl className="space-y-2 border-t border-line pt-4 text-sm">
+              {slots > 0 && payN > 0 && <Row k={`Wages, ${slots} × ${inr(payN)}`} v={inr(wages)} />}
+              {slots > 0 && payN > 0 && <Row k={`Service fee, ${pct(plan.feePct)} (${plan.name})`} v={inr(fee)} />}
               {boosted && <Row k="Featured boost" v={inr(meta.rules.boostFee)} />}
               {urgent && <Row k="Urgent search" v={plan.urgentFee ? inr(plan.urgentFee) : 'Free'} />}
-              <div className="flex justify-between border-t border-line pt-2 text-base font-bold">
+              <div className={clsx('flex justify-between text-base font-bold', total > 0 && 'border-t border-line pt-2')}>
                 <dt>Total if all spots fill</dt>
                 <dd className="num">{inr(total)}</dd>
               </div>
@@ -527,7 +578,10 @@ export default function PostJob() {
                 </button>
               </div>
             )}
-            <div className="max-lg:hidden">{postButton}</div>
+            <div className="space-y-2 max-lg:hidden">
+              {toFill}
+              {postButton}
+            </div>
             <p className="text-center text-xs text-slate-500">
               {plan.name} plan: {plan.monthlyPosts > 999 ? 'unlimited posts' : `${plan.monthlyPosts} posts a month`}
             </p>
@@ -535,7 +589,7 @@ export default function PostJob() {
         </aside>
       </div>
 
-      <ActionBar>
+      <ActionBar top={toFill}>
         <div className="shrink-0">
           <div className="text-xs text-slate-500">Total if filled</div>
           <div className="num font-display text-2xl font-extrabold leading-tight">{inr(total)}</div>
@@ -544,6 +598,11 @@ export default function PostJob() {
       </ActionBar>
     </div>
   );
+}
+
+/** What is still missing, right where it has to be filled in */
+function Missing({ children }: { children: React.ReactNode }) {
+  return <p className="mt-2 text-sm font-semibold text-sindoor-600">{children}</p>;
 }
 
 function Counter({ label, hint, value, set, min, max }: { label: string; hint?: string; value: number; set: (n: number) => void; min: number; max: number }) {
@@ -580,8 +639,8 @@ function Option({ icon, title, body, checked, onChange }: { icon: React.ReactNod
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <dt className="text-slate-600">{k}</dt>
-      <dd className="num font-semibold">{v}</dd>
+      <dt className="shrink-0 text-slate-600">{k}</dt>
+      <dd className={clsx('num text-right', v ? 'font-semibold' : 'text-slate-400')}>{v || 'Not filled yet'}</dd>
     </div>
   );
 }

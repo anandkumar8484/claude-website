@@ -6,7 +6,7 @@ import { api, errMsg } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { toast } from '../../store/ui';
 import { useGeolocation, useNow } from '../../lib/geo';
-import { inr, timeFmt, dayLabel, untilLabel, STATUS_LABEL } from '../../lib/format';
+import { inr, timeFmt, dateLabel, untilLabel, STATUS_LABEL } from '../../lib/format';
 import { bookLabel, useBook } from '../../lib/book';
 import { taskLine } from '../../lib/work';
 import { Badge, Button, Empty, Segmented, Toggle, Spinner } from '../../components/ui';
@@ -165,7 +165,7 @@ export default function WorkerHome() {
       </div>
 
       {suspended && (
-        <div className="flex items-start gap-3 sheet rounded-2xl border border-sindoor-100 bg-sindoor-50 p-4 text-sindoor-600">
+        <div className="flex items-start gap-3 rounded-2xl border border-sindoor-100 bg-sindoor-50 p-4 text-sindoor-600">
           <AlertOctagon className="mt-0.5 h-5 w-5 shrink-0" />
           <div>
             <div className="font-bold">Your account is paused until {new Date(user.trust!.suspendedUntil!).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div>
@@ -174,7 +174,7 @@ export default function WorkerHome() {
         </div>
       )}
 
-      <div className={clsx('flex items-center justify-between gap-4 sheet rounded-2xl px-4 py-2.5 md:hidden', user.online ? 'bg-mehendi-500 text-white' : 'bg-white')}>
+      <div className={clsx('flex items-center justify-between gap-4 rounded-2xl px-4 py-2.5 md:hidden', user.online ? 'bg-mehendi-500 text-white' : 'bg-white')}>
         <div>
           <div className="flex items-center gap-2 font-display font-bold">
             {user.online && <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" />}
@@ -186,14 +186,14 @@ export default function WorkerHome() {
       </div>
 
       {!user.verified && !suspended && (
-        <p className="flex items-center gap-2 sheet rounded-2xl bg-haldi-50 px-4 py-3 text-sm font-semibold text-haldi-600" role="status">
+        <p className="flex items-center gap-2 rounded-2xl bg-haldi-50 px-4 py-3 text-sm font-semibold text-haldi-600" role="status">
           <Spinner className="h-4 w-4" />
           Checking your ID. The Book buttons turn on by themselves in a moment.
         </p>
       )}
 
       {next && next.job && (
-        <Link to={`/w/shifts/${next.id}`} className="flex items-center gap-3 sheet rounded-2xl bg-neel-600 px-4 py-3 text-white transition hover:bg-neel-700 md:gap-4 md:p-5">
+        <Link to={`/w/shifts/${next.id}`} className="flex items-center gap-3 rounded-2xl bg-neel-600 px-4 py-3 text-white transition hover:bg-neel-700 md:gap-4 md:p-5">
           <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10">
             <Navigation className="h-6 w-6 text-haldi-300" />
           </div>
@@ -203,7 +203,10 @@ export default function WorkerHome() {
             </div>
             <div className="truncate font-display font-bold md:text-lg">{next.job.title}</div>
             <div className="hidden truncate text-sm text-neel-100 sm:block">
-              {next.job.employer?.name}, {dayLabel(next.job.startAt)} {timeFmt(next.job.startAt)}
+              {next.job.employer?.name}, {dateLabel(next.job.startAt)}, {timeFmt(next.job.startAt)}
+            </div>
+            <div className="text-sm text-neel-100 sm:hidden">
+              {dateLabel(next.job.startAt)}, {timeFmt(next.job.startAt)}
             </div>
           </div>
           <div className="hidden text-right sm:block">
@@ -281,7 +284,7 @@ export default function WorkerHome() {
       </div>
 
       <div className="!mt-3 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_460px]">
-        <div className={clsx('ticket-list space-y-4', view === 'map' && 'hidden lg:block')}>
+        <div className={clsx('space-y-4', view === 'map' && 'hidden lg:block')}>
           {!loading && jobs.length === 0 && (
             <Empty
               icon={<Search className="h-8 w-8" />}
@@ -332,7 +335,7 @@ export default function WorkerHome() {
         </div>
       </div>
 
-      <details className="sheet rounded-2xl border border-dashed border-neel-200 bg-white p-4 open:pb-5">
+      <details className="rounded-2xl border border-dashed border-neel-200 bg-white p-4 open:pb-5">
         <summary className="flex cursor-pointer list-none items-center gap-2 font-bold text-neel-700">
           <FlaskConical className="h-5 w-5" />
           Demo controls: try the live flows

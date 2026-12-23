@@ -7,7 +7,7 @@ import { toast } from '../../store/ui';
 import { useSocketEvent } from '../../lib/socket';
 import { fetchRoute, haversineKm, useNow, fmtKm } from '../../lib/geo';
 import { inr, whenLabel, STATUS_LABEL, STATUS_TONE, clock, relTime, timeFmt } from '../../lib/format';
-import { crewText } from '../../lib/work';
+import { whoText } from '../../lib/work';
 import { bookLabel, useBook } from '../../lib/book';
 import { ActionBar, Badge, Button, PageLoader, RatingInline, Stars, Avatar } from '../../components/ui';
 import { GenderPick } from '../../components/GenderPick';
@@ -94,7 +94,6 @@ export default function JobDetail() {
   };
 
   const mb = job.myBooking;
-  const crew = crewText(job.split);
   const invite = !mb && job.friendInvite;
   const room = job.friendRoom || 0;
   const friends = Math.min(bring, room); // spots can fill up while they are reading
@@ -188,7 +187,7 @@ export default function JobDetail() {
       </button>
 
       {invite && invite.full && (
-        <p className="mb-4 flex items-start gap-2 sheet rounded-2xl bg-haldi-50 p-4 text-sm text-haldi-600" role="status">
+        <p className="mb-4 flex items-start gap-2 rounded-2xl bg-haldi-50 p-4 text-sm text-haldi-600" role="status">
           <Users className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
             {invite.full === 'spots' ? (
@@ -204,7 +203,7 @@ export default function JobDetail() {
         </p>
       )}
       {invite && !invite.full && (
-        <p className="mb-4 flex items-start gap-2 sheet rounded-2xl bg-mehendi-50 p-4 text-sm text-mehendi-600" role="status">
+        <p className="mb-4 flex items-start gap-2 rounded-2xl bg-mehendi-50 p-4 text-sm text-mehendi-600" role="status">
           <Users className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
             <span className="font-bold">{invite.name} wants you to come along.</span> {invite.heldUntil > now ? `A spot is kept for you until ${timeFmt(invite.heldUntil)}. ` : ''}Read what the work is, then book your own spot.
@@ -214,7 +213,7 @@ export default function JobDetail() {
 
       <div className="grid grid-cols-1 gap-6 max-md:gap-2 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-6">
-          <section className="sheet-flush ticket ticket-stack overflow-hidden" style={{ ['--notch' as string]: '#F3F4F8' }}>
+          <section className="ticket ticket-stack overflow-hidden" style={{ ['--notch' as string]: '#F3F4F8' }}>
             <div className="min-w-0 p-5 max-md:px-4 md:p-6">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="neel">
@@ -256,12 +255,10 @@ export default function JobDetail() {
                     {job.applied > 0 && <span className="text-slate-500">, {job.applied} applied</span>}
                   </span>
                 </li>
-                {crew && (
-                  <li className="flex items-center gap-2">
-                    <UserCheck className="h-4 w-4 text-slate-400" />
-                    {job.split!.male && job.split!.female ? `The business wants ${crew}` : crew}
-                  </li>
-                )}
+                <li className="flex items-center gap-2">
+                  <UserCheck className="h-4 w-4 text-slate-400" />
+                  {job.split?.male && job.split.female ? `The business wants ${whoText(job.split)}` : whoText(job.split)}
+                </li>
               </ul>
             </div>
             <div className="ticket-stub flex w-[120px] flex-col items-center justify-center bg-haldi-50 px-2 text-center sm:w-[150px]">

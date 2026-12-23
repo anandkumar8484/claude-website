@@ -5,7 +5,7 @@ import { useUI, toast } from '../store/ui';
 import { useAuth } from '../store/auth';
 import { api, errMsg } from '../lib/api';
 import { useNow, fmtKm } from '../lib/geo';
-import { inr, timeFmt, dayLabel } from '../lib/format';
+import { inr, timeFmt, dateLabel } from '../lib/format';
 import { Button } from './ui';
 import { CategoryIcon } from '../lib/categories';
 import { workLine } from '../lib/work';
@@ -109,7 +109,7 @@ export function OfferModal() {
                 Starts
               </div>
               <div className="mt-0.5 font-semibold">
-                {dayLabel(offer.job.startAt)}, {timeFmt(offer.job.startAt)}
+                {dateLabel(offer.job.startAt)}, {timeFmt(offer.job.startAt)}
               </div>
             </div>
           </div>

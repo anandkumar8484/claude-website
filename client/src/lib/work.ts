@@ -22,5 +22,8 @@ export function crewText(split: Job['split']) {
   return `${split.male} ${split.male > 1 ? 'men' : 'man'} and ${split.female} ${split.female > 1 ? 'women' : 'woman'}`;
 }
 
+/** Who the shift is for, said every time: "Men or women", "Women only", "3 men and 2 women" */
+export const whoText = (split: Job['split']) => crewText(split) ?? 'Men or women';
+
 /** "Rahul", "Rahul and Sunita", "Rahul, Sunita and Aman" */
 export const listNames = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '');

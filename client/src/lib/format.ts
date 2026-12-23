@@ -22,7 +22,13 @@ export function dayLabel(ms: number) {
   return new Date(ms).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-export const whenLabel = (start: number, end: number) => `${dayLabel(start)}, ${timeFmt(start)} to ${timeFmt(end)}`;
+/** The day with its date, always: "Today, 23 Dec", "Sun, 27 Dec" */
+export function dateLabel(ms: number) {
+  const day = dayLabel(ms);
+  return /\d/.test(day) ? day : `${day}, ${new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+}
+
+export const whenLabel = (start: number, end: number) => `${dateLabel(start)}, ${timeFmt(start)} to ${timeFmt(end)}`;
 
 export function relTime(ms: number) {
   const s = Math.round((Date.now() - ms) / 1000);

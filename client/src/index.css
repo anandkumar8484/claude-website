@@ -116,8 +116,7 @@
 @media (max-width: 767px) {
   .sheet,
   .sheet-flush,
-  .tiles,
-  .ticket-list .ticket {
+  .tiles {
     margin-inline: -1rem !important;
     border-inline-width: 0 !important;
     border-radius: 0 !important;
@@ -126,11 +125,7 @@
   .sheet {
     padding-inline: 1rem !important;
   }
-  .sheet-group .sheet {
-    margin-inline: 0 !important;
-  }
-  :is(.sheet, .sheet-flush, .sheet-stack, .tiles) + :is(.sheet, .sheet-flush, .sheet-stack, .tiles),
-  .ticket-list .ticket + .ticket {
+  :is(.sheet, .sheet-flush, .sheet-stack, .tiles) + :is(.sheet, .sheet-flush, .sheet-stack, .tiles) {
     margin-top: 0.5rem !important;
   }
   .tiles {
@@ -141,10 +136,6 @@
   .tiles > * {
     border: 0 !important;
     padding-inline: 1rem !important;
-    border-radius: 0 !important;
-  }
-  .sheet-flush .ticket-stub,
-  .ticket-list .ticket-stub {
     border-radius: 0 !important;
   }
 }

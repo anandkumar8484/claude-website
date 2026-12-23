@@ -8,7 +8,7 @@ import { toast } from '../../store/ui';
 import { emit, useSocketEvent, useWatchJob } from '../../lib/socket';
 import { useNow, fmtKm, TRAVEL_BY } from '../../lib/geo';
 import { inr, whenLabel, STATUS_LABEL, STATUS_TONE, timeFmt, relTime, untilLabel } from '../../lib/format';
-import { crewText, GENDERS, listNames, workLine } from '../../lib/work';
+import { GENDERS, listNames, whoText, workLine } from '../../lib/work';
 import { addMoney, askForMoney } from '../../lib/money';
 import { startCall } from '../../lib/call';
 import { TravelTag, travelStage } from '../../components/TravelTag';
@@ -32,7 +32,7 @@ function GroupBox({ list, action, children }: { list: Booking[]; action?: ReactN
   const away = listNames(g.mates.filter((m) => APPLICANTS.includes(m.status) !== here).map((m) => m.name));
   const many = g.mates.filter((m) => APPLICANTS.includes(m.status) !== here).length > 1;
   return (
-    <div className="sheet-flush sheet-group rounded-3xl border border-neel-200 bg-neel-50 p-2 max-md:px-0 max-md:pb-0" role="group" aria-label={`Group of ${all.length}`}>
+    <div className="rounded-3xl border border-neel-200 bg-neel-50 p-2" role="group" aria-label={`Group of ${all.length}`}>
       <div className="flex flex-wrap items-center gap-3 px-2 pb-3 max-md:px-4 pt-2">
         <Users className="h-5 w-5 shrink-0 text-neel-600" aria-hidden />
         <div className="min-w-[12rem] flex-1">
@@ -215,7 +215,7 @@ export default function ManageJob() {
         Dashboard
       </button>
 
-      <section className="sheet-flush ticket ticket-stack overflow-hidden" style={{ ['--notch' as string]: '#F3F4F8' }}>
+      <section className="ticket ticket-stack overflow-hidden" style={{ ['--notch' as string]: '#F3F4F8' }}>
         <div className="min-w-0 flex-1 p-5 max-md:px-4 md:p-6">
           <div className="flex flex-wrap items-center gap-2">
             {job.status === 'cancelled' && <Badge>Cancelled</Badge>}
@@ -248,13 +248,11 @@ export default function ManageJob() {
             <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
               <div className={clsx('h-full rounded-full transition-all', filled >= job.slots ? 'bg-mehendi-500' : 'bg-neel-500')} style={{ width: `${Math.min(100, (filled / job.slots) * 100)}%` }} />
             </div>
-            {job.split && job.splitLeft && (
-              <p className="mt-1.5 text-sm text-slate-600">
-                {job.split.male && job.split.female
-                  ? `${job.split.male - job.splitLeft.male} of ${job.split.male} men and ${job.split.female - job.splitLeft.female} of ${job.split.female} women confirmed`
-                  : crewText(job.split)}
-              </p>
-            )}
+            <p className="mt-1.5 text-sm text-slate-600">
+              {job.split?.male && job.split.female && job.splitLeft
+                ? `${job.split.male - job.splitLeft.male} of ${job.split.male} men and ${job.split.female - job.splitLeft.female} of ${job.split.female} women confirmed`
+                : whoText(job.split)}
+            </p>
             {open && job.holds?.map((h) => (
               <p key={h.name + h.until} className="mt-1.5 text-sm text-slate-600">
                 {h.spots > 1 ? `${h.spots} spots are kept for friends` : '1 spot is kept for a friend'} of {h.name} until {timeFmt(h.until)}.
@@ -345,7 +343,7 @@ export default function ManageJob() {
             const neverWorked = b.status === 'arrived' && now > job.endAt;
             const canNoShow = (['confirmed', 'on_the_way'].includes(b.status) && now >= job.startAt + 15 * 60000) || neverWorked;
             return (
-              <article key={b.id} className={clsx('sheet rounded-2xl border bg-white p-4', b.atRisk && ['confirmed', 'on_the_way'].includes(b.status) ? 'border-sindoor-300' : 'border-line')}>
+              <article key={b.id} className={clsx('rounded-2xl border bg-white p-4', b.atRisk && ['confirmed', 'on_the_way'].includes(b.status) ? 'border-sindoor-300' : 'border-line')}>
                 <div className="flex flex-wrap items-center gap-3">
                   <Avatar name={w.name} size={44} />
                   <div className="min-w-[12rem] flex-1">
@@ -437,7 +435,7 @@ export default function ManageJob() {
         <section className="space-y-3">
           {applicants.length === 0 && <Empty title="Nobody is waiting" body={job.instantBook ? 'Checked workers book straight into your team. Only people who need your yes show up here.' : 'Matching workers nearby were told when you posted. New applications show up here.'} />}
           {bestButton && (
-            <div className="flex flex-wrap items-center gap-3 sheet rounded-2xl bg-mehendi-50 p-4">
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-mehendi-50 p-4">
               <p className="min-w-[12rem] flex-1 text-sm">
                 <span className="font-bold">{job.slotsLeft} spot{job.slotsLeft > 1 ? 's' : ''} open.</span> The list is sorted by rating, reliability and distance.
               </p>
@@ -447,7 +445,7 @@ export default function ManageJob() {
           {byGroup(applicants, (b) => {
             const w = b.worker!;
             return (
-              <article key={b.id} className="sheet rounded-2xl border border-line bg-white p-4">
+              <article key={b.id} className="rounded-2xl border border-line bg-white p-4">
                 <div className="flex flex-wrap items-start gap-3">
                   <Avatar name={w.name} size={48} />
                   <div className="min-w-[12rem] flex-1">
@@ -526,7 +524,7 @@ export default function ManageJob() {
               />
             )}
             {travellers.map((b) => (
-              <div key={b.id} className="flex items-center gap-3 sheet rounded-2xl border border-line bg-white p-3">
+              <div key={b.id} className="flex items-center gap-3 rounded-2xl border border-line bg-white p-3">
                 <Avatar name={b.worker!.name} size={36} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold">{b.worker!.name}</div>
@@ -549,7 +547,7 @@ export default function ManageJob() {
             {team
               .filter((b) => b.status === 'checked_in')
               .map((b) => (
-                <div key={b.id} className="flex items-center gap-3 sheet rounded-2xl bg-mehendi-50 p-3 text-sm">
+                <div key={b.id} className="flex items-center gap-3 rounded-2xl bg-mehendi-50 p-3 text-sm">
                   <Clock className="h-4 w-4 text-mehendi-600" />
                   <span className="flex-1">
                     <span className="font-semibold">{b.worker!.name}</span> working since {timeFmt(b.checkInAt!)}
@@ -694,7 +692,7 @@ function DispatchPanel({ d, job, now, onAddMoney }: { d: DispatchState; job: Job
   const searching = d.status === 'searching';
   const ringRadius = d.rings[d.ring] ?? d.radiusKm;
   return (
-    <section className={clsx('overflow-hidden sheet-flush rounded-3xl border', searching ? 'border-sindoor-200 bg-white' : d.status === 'matched' ? 'border-mehendi-200 bg-white' : 'border-line bg-white')}>
+    <section className={clsx('overflow-hidden rounded-3xl border', searching ? 'border-sindoor-200 bg-white' : d.status === 'matched' ? 'border-mehendi-200 bg-white' : 'border-line bg-white')}>
       <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="relative h-72 lg:h-auto lg:min-h-[320px]">
           <BaseMap center={job.location} zoom={12} scrollWheel={false}>

@@ -175,16 +175,20 @@ r.post(
     if (title.length < 4) fail(400, 'Give the shift a short title, like "Catering staff for wedding".');
     const startAt = num(b.startAt);
     const endAt = num(b.endAt);
-    if (!startAt || startAt < Date.now() - 5 * 60000) fail(400, 'The start time must be in the future.');
-    if (!endAt || endAt <= startAt) fail(400, 'The end time must be after the start time.');
+    if (!startAt || !endAt) fail(400, 'Choose the date, the start time and the end time.');
+    if (startAt < Date.now() - 5 * 60000) fail(400, 'The start time must be in the future.');
+    if (endAt <= startAt) fail(400, 'The end time must be after the start time.');
     if (endAt - startAt > 14 * 3600000) fail(400, 'A shift can be at most 14 hours long.');
     const pay = Math.round(num(b.pay));
     if (pay < 100) fail(400, 'Pay must be at least ₹100 per worker.');
-    const slots = Math.round(num(b.slots, 1));
+    if (b.slots == null) fail(400, 'Say how many workers you need.');
+    const slots = Math.round(num(b.slots));
     if (slots < 1 || slots > 50) fail(400, 'You can hire between 1 and 50 workers per shift.');
     const tasks = [...new Set((Array.isArray(b.tasks) ? b.tasks : []).map((t) => String(t).trim().slice(0, 60)).filter(Boolean))].slice(0, 8);
     const description = String(b.description || '').trim().slice(0, 1200);
     if (!tasks.length && description.length < 10) fail(400, 'Say what the workers will do, so they know the work before they book.');
+    // null means anyone can come. It has to be said, never guessed
+    if (b.split === undefined) fail(400, 'Choose who can come: men, women or anyone.');
     let split = null;
     if (b.split) {
       split = { male: Math.round(num(b.split.male, -1)), female: Math.round(num(b.split.female, -1)) };
